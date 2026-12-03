@@ -20,6 +20,7 @@ import {
   type LessonSlideRecord,
 } from "@/lib/slides-db";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
+import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { chapterLabel } from "./tool.$code";
 
 type Search = {
@@ -66,7 +67,7 @@ const inp = "w-full rounded-xl border-2 border-border bg-background px-3 py-2 te
 
 function SlidesAdminPage() {
   const search = Route.useSearch();
-  const { user, roles, loading } = useAuth();
+  const { user, roles, loading, signOut } = useAuth();
 
   const [c, setC] = useState(search.c ?? 0);
   const [s, setS] = useState(search.s ?? 0);
@@ -140,21 +141,25 @@ function SlidesAdminPage() {
   if (loading) return <main className="p-10" />;
   if (!user) {
     return (
-      <main className="mx-auto max-w-md p-10 text-center space-y-2">
-        <p>প্রথমে লগইন করুন।</p>
-        <Link to="/auth" className="text-primary underline">
-          লগইন
-        </Link>
+      <main className="mx-auto max-w-md space-y-4 px-4 py-8">
+        <Link to="/" className="inline-block text-sm font-bold text-primary underline">← হোমে ফিরুন</Link>
+        <AdminLoginCard redirectPath="/admin/slides" />
       </main>
     );
   }
   if (!isStaff(roles)) {
     return (
-      <main className="mx-auto max-w-md p-10 text-center space-y-2">
-        <p>এই পাতা শুধু এডমিন/শিক্ষকের জন্য।</p>
-        <Link to="/" className="text-primary underline">
-          হোম
-        </Link>
+      <main className="mx-auto max-w-md space-y-4 px-4 py-10 text-center">
+        <div className="card-play space-y-4 p-6">
+          <p className="text-lg font-bold">এই পাতা শুধু এডমিন/শিক্ষকের জন্য।</p>
+          <p className="text-sm text-muted-foreground">বর্তমানে লগইন করা: {user.email}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => signOut()} className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-pop-primary">
+              🔐 এডমিন অ্যাকাউন্ট দিয়ে লগইন করুন
+            </button>
+            <Link to="/" className="rounded-full bg-muted px-4 py-2 text-sm font-bold">হোম</Link>
+          </div>
+        </div>
       </main>
     );
   }

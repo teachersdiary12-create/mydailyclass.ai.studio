@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth, isStaff } from "@/lib/auth";
 import { CURRICULUM } from "@/lib/curriculum";
 import { validateTool, AI_PROMPT } from "@/lib/tool-schema";
+import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { chapterLabel } from "./tool.$code";
 
 export const Route = createFileRoute("/admin_/tools")({
@@ -24,7 +25,7 @@ type Row = { code: number; chapter_key: string; published: boolean };
 const sel = "w-full rounded-xl border-2 border-border bg-card p-2";
 
 function ToolsAdmin() {
-  const { user, roles, loading } = useAuth();
+  const { user, roles, loading, signOut } = useAuth();
   const [c, setC] = useState(0), [s, setS] = useState(0), [k, setK] = useState(0);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; lines: string[] } | null>(null);
@@ -39,8 +40,30 @@ function ToolsAdmin() {
   useEffect(() => { if (isStaff(roles)) load(); }, [roles, load]);
 
   if (loading) return <main className="p-10" />;
-  if (!user) return <main className="mx-auto max-w-md p-10 text-center"><p>প্রথমে লগইন করুন।</p><Link to="/auth" className="text-primary underline">লগইন</Link></main>;
-  if (!isStaff(roles)) return <main className="mx-auto max-w-md p-10 text-center"><p>এই পাতা শুধু এডমিন/শিক্ষকের জন্য।</p><Link to="/" className="text-primary underline">হোম</Link></main>;
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 px-4 py-8">
+        <Link to="/" className="inline-block text-sm font-bold text-primary underline">← হোমে ফিরুন</Link>
+        <AdminLoginCard redirectPath="/admin/tools" />
+      </main>
+    );
+  }
+  if (!isStaff(roles)) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 px-4 py-10 text-center">
+        <div className="card-play space-y-4 p-6">
+          <p className="text-lg font-bold">এই পাতা শুধু এডমিন/শিক্ষকের জন্য।</p>
+          <p className="text-sm text-muted-foreground">বর্তমানে লগইন করা: {user.email}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button type="button" onClick={() => signOut()} className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-pop-primary">
+              🔐 এডমিন অ্যাকাউন্ট দিয়ে লগইন করুন
+            </button>
+            <Link to="/" className="rounded-full bg-muted px-4 py-2 text-sm font-bold">হোম</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const cls = CURRICULUM[c], subj = cls?.subjects[s];
   const check = () => {

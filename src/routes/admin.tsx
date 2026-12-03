@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, type Role } from "@/lib/auth";
+import { AdminLoginCard } from "@/components/AdminLoginCard";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/admin")({
 const LABEL: Record<Role, string> = { admin: "এডমিন", teacher: "শিক্ষক", student: "শিক্ষার্থী" };
 
 function AdminPage() {
-  const { roles, loading } = useAuth();
+  const { user, roles, loading, signOut } = useAuth();
   const admin = roles.includes("admin");
   const [users, setUsers] = useState<{ id: string; full_name: string; email: string; requested_role: string; roles: Role[] }[]>([]);
 
@@ -34,7 +35,34 @@ function AdminPage() {
   useEffect(() => { if (admin) load(); }, [admin, load]);
 
   if (loading) return <main className="p-10" />;
-  if (!admin) return <main className="mx-auto max-w-md p-10 text-center"><p className="text-lg">এই পাতা শুধু এডমিনের জন্য।</p><Link to="/" className="text-primary underline">হোমে ফিরুন</Link></main>;
+  if (!user) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 px-4 py-8">
+        <Link to="/" className="inline-block text-sm font-bold text-primary underline">← হোমে ফিরুন</Link>
+        <AdminLoginCard redirectPath="/admin" />
+      </main>
+    );
+  }
+  if (!admin) {
+    return (
+      <main className="mx-auto max-w-md space-y-4 px-4 py-10 text-center">
+        <div className="card-play space-y-4 p-6">
+          <p className="text-lg font-bold">এই পাতা শুধু এডমিনের জন্য।</p>
+          <p className="text-sm text-muted-foreground">বর্তমানে লগইন করা অ্যাকাউন্ট: <span className="font-semibold text-foreground">{user.email}</span></p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-pop-primary"
+            >
+              🔐 এডমিন অ্যাকাউন্ট দিয়ে লগইন করুন
+            </button>
+            <Link to="/" className="rounded-full bg-muted px-4 py-2 text-sm font-bold">হোমে ফিরুন</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   const toggle = async (uid: string, role: Role, has: boolean) => {
     if (has) {
