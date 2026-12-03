@@ -1,0 +1,7 @@
+[
+{"capability":"code","source":"archive","outcome":"migrate","status":"verified","next_action":null},
+{"capability":"schema","source":"drizzle migrations","outcome":"migrate","status":"verified","next_action":null},
+{"capability":"records","source":"none attached","outcome":"migrate","status":"pending","next_action":"user exports chapter_tools/results/profiles"},
+{"capability":"auth","source":"email+google","outcome":"migrate","status":"implemented","next_action":"import existing users when exported"},
+{"capability":"authorization","source":"user_roles + RLS","outcome":"migrate","status":"verified","next_action":null}
+]

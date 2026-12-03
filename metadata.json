@@ -1,0 +1,6 @@
+{
+  "name": "পরিবেশ বন্ধু — ধারাবাহিক মূল্যায়ন",
+  "description": "প্রাথমিক শিক্ষার্থীদের জন্য খেলাভিত্তিক ধারাবাহিক মূল্যায়ন।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

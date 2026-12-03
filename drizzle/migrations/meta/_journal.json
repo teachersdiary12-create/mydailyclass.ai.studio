@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1793861690740,
+      "tag": "0000_import_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1793862845414,
+      "tag": "0001_chapter_tools_code_by_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794551654446,
+      "tag": "0002_create_lesson_slides",
+      "breakpoints": true
+    }
+  ]
+}
