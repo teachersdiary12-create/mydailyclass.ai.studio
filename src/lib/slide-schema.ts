@@ -74,6 +74,15 @@ export type SlideMedia = {
   video?: SlideMediaVideo | null | undefined;
 };
 
+export type SlideBackgroundMode = "auto" | "image" | "none";
+
+export type SlideBackground = {
+  mode?: SlideBackgroundMode | undefined;
+  src?: string | undefined;
+  fit?: "cover" | "contain" | undefined;
+  overlayOpacity?: number | undefined;
+};
+
 export type SlideItem = {
   slideNumber: number;
   stepNumber: number;
@@ -85,7 +94,9 @@ export type SlideItem = {
   body?: string | undefined;
   speechText?: string | undefined;
   emoji?: string | undefined;
+  stageIcon?: string | undefined;
   imageUrl?: string | undefined;
+  background?: SlideBackground | undefined;
   media?: SlideMedia | undefined;
   // Stage-specific structured fields
   teacherName?: string | undefined;
@@ -140,6 +151,7 @@ export type LessonSlideDeck = {
   periodTitle?: string | undefined;
   lessonMetadata?: LessonMetadata | undefined;
   presentationSettings?: PresentationSettings | undefined;
+  defaultBackground?: SlideBackground | undefined;
   slides: SlideItem[];
 };
 
@@ -342,6 +354,118 @@ const VALID_STAGES = new Set<SlideStageId>([
   "loud_reading",
 ]);
 
+export const SLIDE_BACKGROUND_PRESETS: {
+  id: string;
+  label: string;
+  src: string;
+  appliesTo: string;
+  overlayOpacity: number;
+}[] = [
+  {
+    id: "welcome",
+    label: "স্বাগতম ব্যাকগ্রাউন্ড",
+    src: "/allicon/welcome-math.jpg",
+    appliesTo: "শুভেচ্ছা ও স্বাগতম স্লাইড",
+    overlayOpacity: 0.72,
+  },
+  {
+    id: "intro",
+    label: "পরিচিতি ব্যাকগ্রাউন্ড",
+    src: "/allicon/profile and Lesson Introduction.png",
+    appliesTo: "শিক্ষক ও পাঠ পরিচিতি স্লাইড",
+    overlayOpacity: 0.78,
+  },
+  {
+    id: "bangla_banner",
+    label: "বাংলা পাঠ ও শিক্ষক ব্যানার",
+    src: "/allicon/Bengali Teacher Profile and Lesson Banner.png",
+    appliesTo: "বাংলা বিষয়ের পরিচিতি স্লাইড",
+    overlayOpacity: 0.8,
+  },
+  {
+    id: "lesson_main",
+    label: "পাঠ ও অনুশীলন ব্যাকগ্রাউন্ড",
+    src: "/allicon/background_math.png",
+    appliesTo: "শিখনফল, অনুশীলন, দলীয় কাজ ও মূল্যায়ন",
+    overlayOpacity: 0.86,
+  },
+  {
+    id: "thanks",
+    label: "ধন্যবাদ ও সমাপ্তি ব্যাকগ্রাউন্ড",
+    src: "/allicon/thanks_math.png",
+    appliesTo: "ধন্যবাদ ও সমাপ্তি স্লাইড",
+    overlayOpacity: 0.72,
+  },
+];
+
+export const STAGE_ICON_DEFAULTS: Record<SlideStageId, string> = {
+  greeting: "/allicon/people_icons/children_group.webp",
+  teacher_intro: "/allicon/people_icons/teacher.webp",
+  lesson_intro: "/allicon/slidetitle_icons/icon-lesson-introduction.webp",
+  outcomes: "/allicon/slidetitle_icons/icon-learning_outcome.webp",
+  warmup: "/allicon/people_icons/thinking_child.webp",
+  declaration: "/allicon/slidetitle_icons/icon_lesson_decleration.webp",
+  practice_question: "/allicon/mathbook_icon/04_question_map.png",
+  practice_task: "/allicon/people_icons/task_checklist.webp",
+  practice: "/allicon/slidetitle_icons/icon_excersize.webp",
+  individual_work: "/allicon/slidetitle_icons/icon_indiv_work.webp",
+  pair_work: "/allicon/slidetitle_icons/icon_pair_work.webp",
+  group_work: "/allicon/slidetitle_icons/icon_group_work.webp",
+  group_presentation: "/allicon/slidetitle_icons/icon_present_groupwork.webp",
+  evaluation: "/allicon/slidetitle_icons/icon_assisment.webp",
+  homework: "/allicon/slidetitle_icons/icon_homw_work.webp",
+  thank_you: "/allicon/people_icons/graduate.webp",
+  presentation_listen: "/allicon/people_icons/student.webp",
+  presentation_speak: "/allicon/people_icons/communication.webp",
+  word_building: "/allicon/infographic_shapes/puzzle_blocks.webp",
+  letter_writing: "/allicon/slidetitle_icons/icon_excersize.webp",
+  textbook_open: "/allicon/people_icons/librarian.webp",
+  loud_reading: "/allicon/people_icons/presentation.webp",
+};
+
+export function getDefaultStageIcon(stage: SlideStageId): string {
+  return STAGE_ICON_DEFAULTS[stage] ?? "/allicon/slidetitle_icons/icon-lesson-introduction.webp";
+}
+
+export function getDefaultStageBackground(
+  stage: SlideStageId,
+  subjectName?: string,
+): SlideBackground {
+  if (stage === "greeting") {
+    return {
+      mode: "auto",
+      src: "/allicon/welcome-math.jpg",
+      fit: "cover",
+      overlayOpacity: 0.72,
+    };
+  }
+  if (stage === "teacher_intro" || stage === "lesson_intro") {
+    const isBangla = Boolean(subjectName && subjectName.includes("বাংলা"));
+    return {
+      mode: "auto",
+      src: isBangla
+        ? "/allicon/Bengali Teacher Profile and Lesson Banner.png"
+        : "/allicon/profile and Lesson Introduction.png",
+      fit: "cover",
+      overlayOpacity: 0.78,
+    };
+  }
+  if (stage === "thank_you") {
+    return {
+      mode: "auto",
+      src: "/allicon/thanks_math.png",
+      fit: "cover",
+      overlayOpacity: 0.72,
+    };
+  }
+  return {
+    mode: "auto",
+    src: "/allicon/background_math.png",
+    fit: "cover",
+    overlayOpacity: 0.86,
+  };
+}
+
 export function getStagePreset(stage: SlideStageId) {
   const found16 = STAGE_16_BY_ID.get(stage as SlideStage16Id);
   if (found16) return found16;
@@ -353,6 +477,28 @@ export function getStagePreset(stage: SlideStageId) {
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => str(x)).filter(Boolean) : [];
+
+function parseBackground(rawBg: unknown): SlideBackground | undefined {
+  if (!rawBg || typeof rawBg !== "object" || Array.isArray(rawBg)) return undefined;
+  const b = rawBg as Record<string, unknown>;
+  const modeRaw = str(b["mode"]);
+  const mode: SlideBackgroundMode | undefined =
+    modeRaw === "auto" || modeRaw === "image" || modeRaw === "none" ? modeRaw : undefined;
+  const src = str(b["src"]);
+  if (src && /^(javascript|vbscript|data:text\/html):/i.test(src)) return undefined;
+  const fitRaw = str(b["fit"]);
+  const fit = fitRaw === "contain" || fitRaw === "cover" ? fitRaw : undefined;
+  const opNum = Number(b["overlayOpacity"]);
+  const overlayOpacity = Number.isFinite(opNum) ? Math.min(0.95, Math.max(0, opNum)) : undefined;
+
+  if (!mode && !src && !fit && overlayOpacity === undefined) return undefined;
+  return {
+    ...(mode ? { mode } : {}),
+    ...(src ? { src } : {}),
+    ...(fit ? { fit } : {}),
+    ...(overlayOpacity !== undefined ? { overlayOpacity } : {}),
+  };
+}
 
 function parseMedia(rawMedia: unknown): SlideMedia | undefined {
   if (!rawMedia || typeof rawMedia !== "object" || Array.isArray(rawMedia)) return undefined;
@@ -551,6 +697,8 @@ export function validateSlideDeck(
 
     const rawLegacyStage = str(s["legacyStage"]) as LegacySlideStageId;
     const media = parseMedia(s["media"]);
+    const stageIcon = str(s["stageIcon"]) || undefined;
+    const background = parseBackground(s["background"]);
 
     return {
       slideNumber: num,
@@ -563,7 +711,9 @@ export function validateSlideDeck(
       body: str(s["body"]) || undefined,
       speechText: str(s["speechText"]) || undefined,
       emoji: str(s["emoji"]) || matchedPreset.emoji,
+      ...(stageIcon && !/^(javascript|vbscript):/i.test(stageIcon) ? { stageIcon } : {}),
       imageUrl: str(s["imageUrl"]) || undefined,
+      ...(background ? { background } : {}),
       ...(media ? { media } : {}),
       teacherName: str(s["teacherName"]) || undefined,
       teacherTitle: str(s["teacherTitle"]) || undefined,
@@ -600,6 +750,7 @@ export function validateSlideDeck(
     obj["presentationSettings"] && typeof obj["presentationSettings"] === "object"
       ? (obj["presentationSettings"] as Record<string, unknown>)
       : undefined;
+  const defaultBackground = parseBackground(obj["defaultBackground"]);
 
   return {
     ok: true,
@@ -627,6 +778,7 @@ export function validateSlideDeck(
         height: Number(rawPres?.["height"]) || 720,
         fullscreenEnabled: rawPres?.["fullscreenEnabled"] !== false,
       },
+      ...(defaultBackground ? { defaultBackground } : {}),
       slides,
     },
   };
@@ -1095,6 +1247,12 @@ export function createSampleDeck(ctx?: {
     },
   ];
 
+  const enrichedSlides: SlideItem[] = slides.map((sl) => ({
+    ...sl,
+    stageIcon: sl.stageIcon ?? getDefaultStageIcon(sl.stage),
+    background: sl.background ?? getDefaultStageBackground(sl.stage, subj),
+  }));
+
   return {
     version: 2,
     title: `${ch} — ${pLabel}`,
@@ -1119,28 +1277,57 @@ export function createSampleDeck(ctx?: {
       height: 720,
       fullscreenEnabled: true,
     },
-    slides,
+    slides: enrichedSlides,
   };
 }
 
 export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১৬:৯ ওয়াইডস্ক্রিন প্রেজেন্টেশনের উপযোগী নির্ধারিত ১৬টি ধাপের (Stages) একটি পাঠ উপস্থাপন JSON (version: 2) তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
 
-১৬টি নির্ধারিত Stage ক্রম:
+১৬টি নির্ধারিত Stage ক্রম এবং রিপোজিটরি আইকন ও ব্যাকগ্রাউন্ড নিয়ম:
 ১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম
+   - stageIcon: "/allicon/people_icons/children_group.webp"
+   - background: { "mode": "auto", "src": "/allicon/welcome-math.jpg", "fit": "cover", "overlayOpacity": 0.72 }
 ২. stage: "teacher_intro" — শিক্ষক পরিচিতি (teacherName, teacherTitle, schoolName)
+   - stageIcon: "/allicon/people_icons/teacher.webp"
+   - background (বাংলা বিষয়ে "/allicon/Bengali Teacher Profile and Lesson Banner.png", অন্য বিষয়ে "/allicon/profile and Lesson Introduction.png")
 ৩. stage: "lesson_intro" — পাঠ পরিচিতি (className, subjectName, chapterName, periodLabel)
+   - stageIcon: "/allicon/slidetitle_icons/icon-lesson-introduction.webp"
+   - background: { "mode": "auto", "src": "/allicon/profile and Lesson Introduction.png", "fit": "cover", "overlayOpacity": 0.78 }
 ৪. stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
+   - stageIcon: "/allicon/slidetitle_icons/icon-learning_outcome.webp"
 ৫. stage: "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায় (visuals, questions)
+   - stageIcon: "/allicon/people_icons/thinking_child.webp"
 ৬. stage: "declaration" — পাঠ ঘোষণা (focusSymbol, body)
+   - stageIcon: "/allicon/slidetitle_icons/icon_lesson_decleration.webp"
 ৭. stage: "practice_question" — অনুশীলন — মূল প্রশ্ন (questions) [বাধ্যতামূলক]
+   - stageIcon: "/allicon/mathbook_icon/04_question_map.png"
 ৮. stage: "practice_task" — অনুশীলন — কাজ (textbookPage, words/tasks, body) [বাধ্যতামূলক]
+   - stageIcon: "/allicon/people_icons/task_checklist.webp"
 ৯. stage: "practice" — অনুশীলন (readingLines, traceTarget, strokeSteps) [বাধ্যতামূলক]
+   - stageIcon: "/allicon/slidetitle_icons/icon_excersize.webp"
 ১০. stage: "individual_work" — একক কাজ (questions, traceTarget, body)
+   - stageIcon: "/allicon/slidetitle_icons/icon_indiv_work.webp"
 ১১. stage: "pair_work" — জোড়ায় কাজ (visuals, body)
+   - stageIcon: "/allicon/slidetitle_icons/icon_pair_work.webp"
 ১২. stage: "group_work" — দলীয় কাজ (groups, targetChar, gridChars)
+   - stageIcon: "/allicon/slidetitle_icons/icon_group_work.webp"
 ১৩. stage: "group_presentation" — দলীয় উপস্থাপনা (groups, body)
+   - stageIcon: "/allicon/slidetitle_icons/icon_present_groupwork.webp"
 ১৪. stage: "evaluation" — মূল্যায়ন (evaluationPrompt, evaluationOptions: [{label, correct}], traceTarget)
+   - stageIcon: "/allicon/slidetitle_icons/icon_assisment.webp"
 ১৫. stage: "homework" — বাড়ির কাজ (homework)
+   - stageIcon: "/allicon/slidetitle_icons/icon_homw_work.webp"
 ১৬. stage: "thank_you" — ধন্যবাদ ও সমাপ্তি (body)
+   - stageIcon: "/allicon/people_icons/graduate.webp"
+   - background: { "mode": "auto", "src": "/allicon/thanks_math.png", "fit": "cover", "overlayOpacity": 0.72 }
 
-প্রতিটি স্লাইডে slideNumber, stepNumber, stage, stageLabel, title, speechText এবং ঐচ্ছিক media: { images: [], video: null } থাকবে।`;
+ধাপ ৪ থেকে ১৫ পর্যন্ত পাঠদান স্লাইডে সাধারণ ব্যাকগ্রাউন্ড:
+"background": { "mode": "auto", "src": "/allicon/background_math.png", "fit": "cover", "overlayOpacity": 0.86 }
+
+পাঠের বিষয়বস্তু অনুযায়ী প্রাসঙ্গিক ছবি/ভিজ্যুয়ালে (visuals[].imageUrl বা media.images[].src) নিচের রিপোজিটরি ফোল্ডারের আইকনগুলো ব্যবহার করবে (যখন পাঠের সাথে মিলে):
+- প্রাণী: "/allicon/animal_icons/" (01_giraffe.webp, 02_elephant.webp, 05_deer.webp, 06_monkey.webp, 07_lion.webp, 11_horse.webp, 14_dog.webp, 15_cat.webp, 16_rabbit.webp)
+- পোষা প্রাণী ও প্রকৃতি: "/allicon/pet_icons/" (01_dog.webp, 02_cat.webp, 03_bird.webp, 04_fish.webp, 05_rabbit.webp, 07_turtle.webp, 08_frog.webp, 10_owl.webp, 13_butterfly.webp)
+- মানুষ ও পেশা: "/allicon/people_icons/" (teacher.webp, student.webp, children_group.webp, thinking_child.webp, family.webp, doctor.webp, gardener.webp, scientist.webp, librarian.webp, handshake.webp)
+- ক্রম ও ধাপ / চার্ট: "/allicon/sequence_icons/" ও "/allicon/infographic_shapes/" (circular_process.webp, step_pyramid.webp, puzzle_blocks.webp, progress_bars.webp, pie_chart.webp)
+
+প্রতিটি স্লাইডে slideNumber, stepNumber, stage, stageLabel, title, stageIcon, background, speechText এবং ঐচ্ছিক media: { images: [], video: null } থাকবে। প্রতিটি পাঠের জন্য যেকোনো ধাপে প্রয়োজন হলে একাধিক স্লাইডও দেওয়া যাবে।`;

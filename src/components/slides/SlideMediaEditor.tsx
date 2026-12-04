@@ -3,9 +3,13 @@ import {
   AlertTriangle,
   CheckCircle2,
   Code2,
+  Image as ImageIcon,
   ImagePlus,
+  Layers,
   Link2,
   RefreshCw,
+  RotateCcw,
+  Sparkles,
   Trash2,
   UploadCloud,
   Video,
@@ -14,7 +18,15 @@ import { IconImage } from "@/components/IconImage";
 import { IconLibrary } from "@/components/IconLibrary";
 import { SlideVideoEmbed } from "@/components/slides/SlideMediaRenderer";
 import { supabase } from "@/integrations/supabase/client";
-import type { SlideMediaImage, SlideMediaVideo } from "@/lib/slide-schema";
+import {
+  getDefaultStageBackground,
+  getDefaultStageIcon,
+  SLIDE_BACKGROUND_PRESETS,
+  type SlideBackground,
+  type SlideMediaImage,
+  type SlideMediaVideo,
+  type SlideStageId,
+} from "@/lib/slide-schema";
 import { extractYouTubeVideoId } from "@/lib/youtube";
 
 type AssetStatus = {
@@ -99,9 +111,88 @@ async function compressImageIfNeeded(
   });
 }
 
+async function uploadSlideImageFile(params: {
+  file: File;
+  compressEnabled: boolean;
+  classNumber: number;
+  lessonSlug: string;
+  slideNumber: number;
+  onProgress?: (pct: number) => void;
+}): Promise<{ ok: true; src: string; sha?: string } | { ok: false; error: string }> {
+  const { file, compressEnabled, classNumber, lessonSlug, slideNumber, onProgress } = params;
+  const lowerName = file.name.toLowerCase();
+  const mime = file.type.toLowerCase();
+
+  if (mime === "image/svg+xml" || lowerName.endsWith(".svg")) {
+    return {
+      ok: false,
+      error: "নিরাপত্তার কারণে SVG ফাইল আপলোড অনুমোদিত নয়। অনুগ্রহ করে PNG, JPG অথবা WebP ছবি দিন।",
+    };
+  }
+
+  if (!ALLOWED_TYPES.has(mime)) {
+    return {
+      ok: false,
+      error: "অসমর্থিত ফাইল ফরম্যাট। শুধুমাত্র PNG, JPG, JPEG অথবা WebP ছবি আপলোড করা যাবে।",
+    };
+  }
+
+  onProgress?.(25);
+  const processed = await compressImageIfNeeded(file, compressEnabled);
+  onProgress?.(45);
+
+  if (processed.blob.size > MAX_BYTES) {
+    return {
+      ok: false,
+      error: `ছবির আকার ${(processed.blob.size / (1024 * 1024)).toFixed(2)} MB — সর্বোচ্চ ৪ MB অনুমোদিত।`,
+    };
+  }
+
+  const token = await getAccessToken();
+  if (!token) {
+    return {
+      ok: false,
+      error: "ছবি আপলোডের জন্য অনুমোদিত এডমিন/শিক্ষক সেশন পাওয়া যায়নি।",
+    };
+  }
+
+  const dataBase64 = await readBlobAsBase64(processed.blob);
+  onProgress?.(70);
+
+  const res = await fetch("/api/slides/upload-image", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      classNumber,
+      lessonSlug,
+      slideNumber,
+      fileName: processed.fileName,
+      mimeType: processed.mimeType,
+      dataBase64,
+    }),
+  });
+
+  const out = (await res.json()) as {
+    ok?: boolean;
+    src?: string;
+    sha?: string;
+    error?: string;
+  };
+
+  if (!res.ok || !out.ok || !out.src) {
+    return { ok: false, error: out.error || "ছবি আপলোড সফল হয়নি।" };
+  }
+  onProgress?.(100);
+  return { ok: true, src: out.src, ...(out.sha ? { sha: out.sha } : {}) };
+}
+
 type ImageUploadManagerProps = {
   images: SlideMediaImage[];
   onChange: (next: SlideMediaImage[]) => void;
+  onSetAsBackground?: ((src: string) => void) | undefined;
   classNumber: number;
   lessonSlug: string;
   slideNumber: number;
@@ -112,6 +203,7 @@ type ImageUploadManagerProps = {
 export function ImageUploadManager({
   images,
   onChange,
+  onSetAsBackground,
   classNumber,
   lessonSlug,
   slideNumber,
@@ -484,6 +576,15 @@ export function ImageUploadManager({
                       {img.src}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
+                      {onSetAsBackground && (
+                        <button
+                          type="button"
+                          onClick={() => onSetAsBackground(img.src)}
+                          className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-bold text-primary"
+                        >
+                          <Layers className="h-3 w-3" /> ব্যাকগ্রাউন্ড করুন
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -735,6 +836,377 @@ export function YouTubeEmbedEditor({ video, onChange }: YouTubeEmbedEditorProps)
             নিরাপদ YouTube প্রিভিউ ({video.videoId})
           </p>
           <SlideVideoEmbed video={video} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+type BackgroundAndIconEditorProps = {
+  stage: SlideStageId;
+  subjectName?: string | undefined;
+  stageIcon?: string | undefined;
+  background?: SlideBackground | undefined;
+  classNumber: number;
+  lessonSlug: string;
+  slideNumber: number;
+  onChangeStageIcon: (iconPath: string | undefined) => void;
+  onChangeBackground: (bg: SlideBackground | undefined) => void;
+  onApplyBackgroundToAll: (bg: SlideBackground | undefined) => void;
+};
+
+export function BackgroundAndIconEditor({
+  stage,
+  subjectName,
+  stageIcon,
+  background,
+  classNumber,
+  lessonSlug,
+  slideNumber,
+  onChangeStageIcon,
+  onChangeBackground,
+  onApplyBackgroundToAll,
+}: BackgroundAndIconEditorProps) {
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<"icon" | "background" | null>(null);
+  const [uploadingBg, setUploadingBg] = useState(false);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const defaultBg = getDefaultStageBackground(stage, subjectName);
+  const effectiveMode = background?.mode ?? "auto";
+  const effectiveBgSrc = effectiveMode === "none" ? "" : background?.src || defaultBg.src || "";
+  const effectiveOpacity = background?.overlayOpacity ?? defaultBg.overlayOpacity ?? 0.84;
+  const effectiveFit = background?.fit ?? "cover";
+  const effectiveIcon = stageIcon || getDefaultStageIcon(stage);
+
+  const handleBgUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingBg(true);
+    setFeedback(null);
+    try {
+      const res = await uploadSlideImageFile({
+        file: files[0]!,
+        compressEnabled: true,
+        classNumber,
+        lessonSlug,
+        slideNumber,
+      });
+      if (!res.ok) {
+        setFeedback({ ok: false, text: res.error });
+      } else {
+        onChangeBackground({
+          mode: "image",
+          src: res.src,
+          fit: effectiveFit,
+          overlayOpacity: effectiveOpacity,
+        });
+        setFeedback({
+          ok: true,
+          text: `কাস্টম ব্যাকগ্রাউন্ড ছবি GitHub রিপোজিটরিতে সংরক্ষিত হয়ে স্লাইডে যুক্ত হয়েছে: ${res.src}`,
+        });
+      }
+    } catch {
+      setFeedback({ ok: false, text: "ব্যাকগ্রাউন্ড আপলোডে সমস্যা হয়েছে।" });
+    } finally {
+      setUploadingBg(false);
+      if (bgFileInputRef.current) bgFileInputRef.current.value = "";
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Section A: Slide Stage Icon from Repository */}
+      <div className="space-y-3 rounded-2xl border-2 border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-extrabold">১. স্লাইডের নির্ধারিত ধাপ-আইকন (Repository Icon)</p>
+            <p className="text-xs text-muted-foreground">
+              প্রতিটি ধাপের জন্য রিপোজিটরি থেকে নির্ধারিত আইকন স্বয়ংক্রিয়ভাবে ব্যবহৃত হয়, চাইলে অন্য আইকন
+              বাছাই করতে পারবেন।
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPickerTarget((p) => (p === "icon" ? null : "icon"))}
+              className="rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground shadow-pop"
+            >
+              🎨 {pickerTarget === "icon" ? "লাইব্রেরি বন্ধ করুন" : "রিপোজিটরি থেকে আইকন বাছাই"}
+            </button>
+            {stageIcon && stageIcon !== getDefaultStageIcon(stage) && (
+              <button
+                type="button"
+                onClick={() => onChangeStageIcon(undefined)}
+                className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1.5 text-xs font-bold"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> ডিফল্ট আইকন
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-muted/30 p-3">
+          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-border bg-background p-1.5">
+            <IconImage
+              imagePath={effectiveIcon}
+              alt="ধাপের আইকন"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <div className="min-w-0 flex-1 space-y-1">
+            <p className="truncate font-mono text-xs font-semibold text-primary">{effectiveIcon}</p>
+            <input
+              className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+              placeholder="/allicon/slidetitle_icons/..."
+              value={stageIcon ?? ""}
+              onChange={(e) => onChangeStageIcon(e.target.value.trim() || undefined)}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Section B: Slide Background (Auto by Type / Source Preset / Custom Upload) */}
+      <div className="space-y-3 rounded-2xl border-2 border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-extrabold">
+              ২. স্লাইডের ধরন অনুযায়ী ব্যাকগ্রাউন্ড ছবি (Background)
+            </p>
+            <p className="text-xs text-muted-foreground">
+              স্বাগতম, পরিচিতি, পাঠদান ও ধন্যবাদ স্লাইডের ধরন অনুযায়ী আপনার সোর্সের ব্যাকগ্রাউন্ড ছবি ব্যবহার
+              করুন অথবা নতুন ছবি দিন।
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onChangeBackground(getDefaultStageBackground(stage, subjectName))}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+              effectiveMode === "auto"
+                ? "bg-primary text-primary-foreground shadow-pop"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            🤖 স্বয়ংক্রিয় (ধাপ অনুসারে)
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              onChangeBackground({
+                mode: "image",
+                src: effectiveBgSrc || "/allicon/background_math.png",
+                fit: effectiveFit,
+                overlayOpacity: effectiveOpacity,
+              })
+            }
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+              effectiveMode === "image"
+                ? "bg-primary text-primary-foreground shadow-pop"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            🖼️ নির্ধারিত / আপলোড করা ছবি
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeBackground({ mode: "none" })}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+              effectiveMode === "none"
+                ? "bg-primary text-primary-foreground shadow-pop"
+                : "bg-muted text-muted-foreground"
+            }`}
+          >
+            ⬜ ব্যাকগ্রাউন্ড ছবি ছাড়া
+          </button>
+        </div>
+
+        {/* Repository 5 Background Presets */}
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          {SLIDE_BACKGROUND_PRESETS.map((preset) => {
+            const active = effectiveMode !== "none" && effectiveBgSrc === preset.src;
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  onChangeBackground({
+                    mode: "image",
+                    src: preset.src,
+                    fit: "cover",
+                    overlayOpacity: preset.overlayOpacity,
+                  })
+                }
+                className={`overflow-hidden rounded-xl border-2 text-left transition ${
+                  active
+                    ? "border-primary ring-2 ring-primary/30"
+                    : "border-border hover:border-primary/50"
+                }`}
+              >
+                <div className="h-20 w-full bg-muted/40">
+                  <IconImage
+                    imagePath={preset.src}
+                    alt={preset.label}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+                <div className="p-2">
+                  <p className="line-clamp-1 text-xs font-extrabold">{preset.label}</p>
+                  <p className="line-clamp-1 text-[10px] text-muted-foreground">
+                    {preset.appliesTo}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Custom Background Upload & Library Pick */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <input
+            ref={bgFileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(e) => void handleBgUpload(e.target.files)}
+          />
+          <button
+            type="button"
+            disabled={uploadingBg}
+            onClick={() => bgFileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-pop-primary disabled:opacity-50"
+          >
+            <ImageIcon className="h-4 w-4" />
+            {uploadingBg ? "ব্যাকগ্রাউন্ড আপলোড হচ্ছে…" : "📤 কম্পিউটার থেকে ব্যাকগ্রাউন্ড আপলোড"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPickerTarget((p) => (p === "background" ? null : "background"))}
+            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-bold text-accent-foreground shadow-pop"
+          >
+            🎨 {pickerTarget === "background" ? "লাইব্রেরি বন্ধ করুন" : "আইকন/ছবি লাইব্রেরি থেকে বাছাই"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targetBg: SlideBackground =
+                effectiveMode === "none"
+                  ? { mode: "none" }
+                  : {
+                      mode: "image",
+                      src: effectiveBgSrc || "/allicon/background_math.png",
+                      fit: effectiveFit,
+                      overlayOpacity: effectiveOpacity,
+                    };
+              onApplyBackgroundToAll(targetBg);
+              setFeedback({
+                ok: true,
+                text: "বর্তমান ব্যাকগ্রাউন্ড সেটিংসটি এই পাঠের সব স্লাইডে প্রয়োগ করা হয়েছে ✓",
+              });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-4 py-2 text-xs font-bold text-secondary-foreground shadow-pop"
+          >
+            <Sparkles className="h-3.5 w-3.5" /> সব স্লাইডে প্রয়োগ করুন
+          </button>
+        </div>
+
+        {effectiveMode !== "none" && (
+          <div className="grid gap-3 rounded-xl bg-muted/30 p-3 sm:grid-cols-3">
+            <label className="space-y-1 text-xs font-bold">
+              <span>ছবির পাথ (Source Path)</span>
+              <input
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+                value={effectiveBgSrc}
+                onChange={(e) =>
+                  onChangeBackground({
+                    mode: "image",
+                    src: e.target.value.trim(),
+                    fit: effectiveFit,
+                    overlayOpacity: effectiveOpacity,
+                  })
+                }
+              />
+            </label>
+            <label className="space-y-1 text-xs font-bold">
+              <span>ছবির মাপ (Fit)</span>
+              <select
+                className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs"
+                value={effectiveFit}
+                onChange={(e) =>
+                  onChangeBackground({
+                    mode: effectiveMode,
+                    src: effectiveBgSrc,
+                    fit: e.target.value as "cover" | "contain",
+                    overlayOpacity: effectiveOpacity,
+                  })
+                }
+              >
+                <option value="cover">পূর্ণ ফ্রেম (Cover)</option>
+                <option value="contain">সম্পূর্ণ ছবি দৃশ্যমান (Contain)</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs font-bold">
+              <span>সাদা আস্তরণ / পড়ার সুবিধা ({Math.round(effectiveOpacity * 100)}%)</span>
+              <input
+                type="range"
+                min={30}
+                max={92}
+                step={5}
+                value={Math.round(effectiveOpacity * 100)}
+                onChange={(e) =>
+                  onChangeBackground({
+                    mode: effectiveMode,
+                    src: effectiveBgSrc,
+                    fit: effectiveFit,
+                    overlayOpacity: Number(e.target.value) / 100,
+                  })
+                }
+                className="w-full accent-primary"
+              />
+            </label>
+          </div>
+        )}
+
+        {feedback && (
+          <div
+            className={`flex items-center gap-2 rounded-xl p-2.5 text-xs font-semibold ${
+              feedback.ok ? "bg-primary/10 text-foreground" : "bg-destructive/10 text-destructive"
+            }`}
+          >
+            {feedback.ok ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+        )}
+      </div>
+
+      {pickerTarget && (
+        <div className="rounded-2xl border-2 border-primary/40 bg-background p-3">
+          <p className="mb-2 text-xs font-extrabold text-primary">
+            {pickerTarget === "icon"
+              ? "স্লাইডের ধাপ-আইকন হিসেবে ব্যবহারের জন্য বাছাই করুন:"
+              : "স্লাইডের ব্যাকগ্রাউন্ড হিসেবে ব্যবহারের জন্য বাছাই করুন:"}
+          </p>
+          <IconLibrary
+            compact
+            onSelectIcon={(icon) => {
+              if (pickerTarget === "icon") {
+                onChangeStageIcon(icon.imagePath);
+              } else {
+                onChangeBackground({
+                  mode: "image",
+                  src: icon.imagePath,
+                  fit: "cover",
+                  overlayOpacity: effectiveOpacity,
+                });
+              }
+              setPickerTarget(null);
+            }}
+          />
         </div>
       )}
     </div>

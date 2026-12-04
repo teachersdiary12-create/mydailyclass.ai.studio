@@ -14,7 +14,11 @@ import {
 import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { IconLibrary } from "@/components/IconLibrary";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
-import { ImageUploadManager, YouTubeEmbedEditor } from "@/components/slides/SlideMediaEditor";
+import {
+  BackgroundAndIconEditor,
+  ImageUploadManager,
+  YouTubeEmbedEditor,
+} from "@/components/slides/SlideMediaEditor";
 import { supabase } from "@/integrations/supabase/client";
 import { toBn } from "@/lib/assessment-data";
 import { isStaff, useAuth } from "@/lib/auth";
@@ -22,6 +26,8 @@ import { CURRICULUM } from "@/lib/curriculum";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
   createSampleDeck,
+  getDefaultStageBackground,
+  getDefaultStageIcon,
   getStagePreset,
   migrateDeckToV2,
   renumberSlides,
@@ -107,7 +113,7 @@ function SlidesAdminPage() {
   const [published, setPublished] = useState(true);
   const [tab, setTab] = useState<"form" | "code">("form");
   const [slideSubTab, setSlideSubTab] = useState<
-    "basic" | "content" | "activity" | "images" | "video"
+    "basic" | "content" | "activity" | "images" | "video" | "background"
   >("basic");
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [newStageToAdd, setNewStageToAdd] = useState<SlideStage16Id>("practice");
@@ -425,9 +431,11 @@ function SlidesAdminPage() {
       stage: preset.stage,
       stageLabel: preset.stageLabel,
       emoji: preset.emoji,
+      stageIcon: getDefaultStageIcon(preset.stage),
       title: preset.defaultTitle,
       body: "",
       speechText: preset.defaultTitle,
+      background: getDefaultStageBackground(preset.stage, subj?.name),
       media: { images: [], video: null },
     };
 
@@ -925,6 +933,10 @@ function SlidesAdminPage() {
                               ? "৫. YouTube ভিডিও ✓"
                               : "৫. YouTube ভিডিও",
                           },
+                          {
+                            id: "background",
+                            label: "৬. ব্যাকগ্রাউন্ড ও আইকন",
+                          },
                         ] as const
                       ).map((t) => (
                         <button
@@ -954,11 +966,28 @@ function SlidesAdminPage() {
                               onChange={(e) => {
                                 const nextStage = e.target.value as SlideStageId;
                                 const preset = getStagePreset(nextStage);
+                                const prevDefaultIcon = getDefaultStageIcon(activeSlide.stage);
+                                const shouldUpdateIcon =
+                                  !activeSlide.stageIcon ||
+                                  activeSlide.stageIcon === prevDefaultIcon;
+                                const shouldUpdateBg =
+                                  !activeSlide.background || activeSlide.background.mode === "auto";
                                 updateSlideInDeck(safeSlideIdx, {
                                   stage: nextStage,
                                   stepNumber: preset.stepNumber,
                                   stageLabel: preset.stageLabel,
                                   emoji: activeSlide.emoji || preset.emoji,
+                                  ...(shouldUpdateIcon
+                                    ? { stageIcon: getDefaultStageIcon(nextStage) }
+                                    : {}),
+                                  ...(shouldUpdateBg
+                                    ? {
+                                        background: getDefaultStageBackground(
+                                          nextStage,
+                                          subj?.name,
+                                        ),
+                                      }
+                                    : {}),
                                 });
                               }}
                             >
@@ -1395,6 +1424,17 @@ function SlidesAdminPage() {
                             },
                           })
                         }
+                        onSetAsBackground={(src) => {
+                          updateSlideInDeck(safeSlideIdx, {
+                            background: {
+                              mode: "image",
+                              src,
+                              fit: "cover",
+                              overlayOpacity: activeSlide.background?.overlayOpacity ?? 0.82,
+                            },
+                          });
+                          setSlideSubTab("background");
+                        }}
                         classNumber={classNumber}
                         lessonSlug={lessonSlug}
                         slideNumber={activeSlide.slideNumber}
@@ -1415,6 +1455,36 @@ function SlidesAdminPage() {
                             },
                           })
                         }
+                      />
+                    )}
+
+                    {/* Sub-Tab 6: Slide Type Background & Stage Icon */}
+                    {slideSubTab === "background" && (
+                      <BackgroundAndIconEditor
+                        stage={activeSlide.stage}
+                        subjectName={subj?.name || previewDeck.subjectName}
+                        stageIcon={activeSlide.stageIcon}
+                        background={activeSlide.background}
+                        classNumber={classNumber}
+                        lessonSlug={lessonSlug}
+                        slideNumber={activeSlide.slideNumber}
+                        onChangeStageIcon={(iconPath) =>
+                          updateSlideInDeck(safeSlideIdx, { stageIcon: iconPath })
+                        }
+                        onChangeBackground={(bg) =>
+                          updateSlideInDeck(safeSlideIdx, { background: bg })
+                        }
+                        onApplyBackgroundToAll={(bg) => {
+                          const nextSlides = previewDeck.slides.map((sl) => ({
+                            ...sl,
+                            background: bg,
+                          }));
+                          updateDeck({
+                            ...previewDeck,
+                            defaultBackground: bg,
+                            slides: nextSlides,
+                          });
+                        }}
                       />
                     )}
                   </div>

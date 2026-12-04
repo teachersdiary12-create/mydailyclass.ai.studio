@@ -16,12 +16,27 @@ import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { SlideImageGallery, SlideVideoEmbed } from "@/components/slides/SlideMediaRenderer";
 import { toBn } from "@/lib/assessment-data";
 import {
+  getDefaultStageBackground,
+  getDefaultStageIcon,
   getStagePreset,
   type LessonSlideDeck,
+  type SlideBackground,
   type SlideItem,
   type SlideMediaImage,
 } from "@/lib/slide-schema";
 import { speak } from "@/lib/speech";
+
+function resolveSlideBackground(
+  slide: SlideItem,
+  deck: LessonSlideDeck,
+): SlideBackground | undefined {
+  if (slide.background?.mode === "none") return undefined;
+  if (slide.background?.src) return slide.background;
+  if (deck.defaultBackground?.mode === "none") return undefined;
+  if (deck.defaultBackground?.src) return deck.defaultBackground;
+  const subj = deck.subjectName || deck.lessonMetadata?.subjectName;
+  return getDefaultStageBackground(slide.stage, subj);
+}
 
 function TracingBoard({ target }: { target: string }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -253,28 +268,42 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
     (combinedImages[0]?.position === "left" || combinedImages[0]?.position === "right");
   const hasSideVideo = Boolean(video && video.position === "right");
 
+  const stageIconPath = slide.stageIcon || getDefaultStageIcon(slide.stage);
+
   return (
     <div className="flex h-full flex-col justify-between gap-4">
       {/* Slide Top Header inside 16:9 Canvas */}
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-0.5 text-xs font-extrabold text-accent-foreground">
-              <span>{slide.emoji || "✨"}</span>
-              <span>{slide.stageLabel}</span>
-            </span>
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">
-              স্লাইড {toBn(slide.slideNumber)}
-            </span>
-          </div>
-          <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-            {slide.title}
-          </h2>
-          {slide.subtitle && (
-            <p className="text-sm font-semibold text-muted-foreground sm:text-base">
-              {slide.subtitle}
-            </p>
+        <div className="flex items-start gap-3">
+          {stageIconPath && (
+            <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-card/90 p-1.5 shadow-sm sm:flex">
+              <IconImage
+                imagePath={stageIconPath}
+                alt={slide.stageLabel}
+                fallbackLabel={slide.emoji || slide.stageLabel}
+                className="h-full w-full object-contain"
+              />
+            </div>
           )}
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-0.5 text-xs font-extrabold text-accent-foreground">
+                <span>{slide.emoji || "✨"}</span>
+                <span>{slide.stageLabel}</span>
+              </span>
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">
+                স্লাইড {toBn(slide.slideNumber)}
+              </span>
+            </div>
+            <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
+              {slide.title}
+            </h2>
+            {slide.subtitle && (
+              <p className="text-sm font-semibold text-muted-foreground sm:text-base">
+                {slide.subtitle}
+              </p>
+            )}
+          </div>
         </div>
         {(slide.speechText || slide.body || slide.title) && (
           <Speak text={slide.speechText || slide.body || slide.title} />
@@ -803,7 +832,11 @@ export function SlideDeckPlayer({
       )}
 
       {/* 16:9 Widescreen Slide Canvas */}
-      <SlideCanvas fullscreen={fullscreen} onOverflowChange={onOverflowWarning}>
+      <SlideCanvas
+        fullscreen={fullscreen}
+        background={resolveSlideBackground(current, deck)}
+        onOverflowChange={onOverflowWarning}
+      >
         <SlideBody slide={current} deck={deck} />
       </SlideCanvas>
 

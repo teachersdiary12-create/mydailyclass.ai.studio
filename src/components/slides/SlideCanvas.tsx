@@ -1,13 +1,42 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { SlideBackground } from "@/lib/slide-schema";
+import { getIconImagePath } from "@/utils/iconHelpers";
 
 export type SlideCanvasProps = {
   children: ReactNode;
   fullscreen?: boolean | undefined;
+  background?: SlideBackground | undefined;
   onOverflowChange?: ((overflows: boolean) => void) | undefined;
 };
 
-export function SlideCanvas({ children, fullscreen = false, onOverflowChange }: SlideCanvasProps) {
+function resolveOverlayClass(opacity?: number): string {
+  const val = opacity ?? 0.82;
+  if (val <= 0.3) return "bg-card/25";
+  if (val <= 0.55) return "bg-card/50";
+  if (val <= 0.68) return "bg-card/65";
+  if (val <= 0.76) return "bg-card/75";
+  if (val <= 0.83) return "bg-card/80";
+  if (val <= 0.89) return "bg-card/85";
+  return "bg-card/90";
+}
+
+export function SlideCanvas({
+  children,
+  fullscreen = false,
+  background,
+  onOverflowChange,
+}: SlideCanvasProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const bgSrc =
+    background && background.mode !== "none" && background.src
+      ? getIconImagePath(background.src)
+      : "";
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [bgSrc]);
 
   useEffect(() => {
     if (!onOverflowChange) return;
@@ -24,17 +53,32 @@ export function SlideCanvas({ children, fullscreen = false, onOverflowChange }: 
     return () => ro?.disconnect();
   }, [children, fullscreen, onOverflowChange]);
 
+  const fitClass = background?.fit === "contain" ? "object-contain" : "object-cover";
+  const overlayCls = resolveOverlayClass(background?.overlayOpacity);
+
   return (
     <div
-      className={`slide-canvas card-play flex flex-col justify-between bg-card shadow-pop ${
+      className={`slide-canvas card-play relative flex flex-col justify-between overflow-hidden bg-card shadow-pop ${
         fullscreen
           ? "max-w-[min(96vw,calc((100vh-7.5rem)*16/9))]! border-primary/40"
           : "min-h-[300px] sm:min-h-[380px]"
       }`}
     >
+      {bgSrc && !imgFailed && (
+        <div className="pointer-events-none absolute inset-0 z-0 select-none" aria-hidden>
+          <img
+            src={bgSrc}
+            alt=""
+            onError={() => setImgFailed(true)}
+            className={`h-full w-full ${fitClass}`}
+          />
+          <div className={`absolute inset-0 ${overlayCls}`} />
+        </div>
+      )}
+
       <div
         ref={scrollRef}
-        className="flex h-full w-full flex-col justify-between overflow-y-auto p-4 sm:p-6 md:p-8"
+        className="relative z-10 flex h-full w-full flex-col justify-between overflow-y-auto p-4 sm:p-6 md:p-8"
       >
         {children}
       </div>

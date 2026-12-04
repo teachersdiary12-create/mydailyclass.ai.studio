@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   createSampleDeck,
+  getDefaultStageBackground,
+  getDefaultStageIcon,
   migrateDeckToV2,
   SLIDE_STAGES_16,
   validateDeckStages,
@@ -143,5 +145,30 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     expect(badJson.ok).toBe(false);
     const emptySlides = validateSlideDeck(JSON.stringify({ title: "টেস্ট", slides: [] }));
     expect(emptySlides.ok).toBe(false);
+  });
+  it("assigns repository stage icons and rule-based slide backgrounds by stage and subject", () => {
+    const deck = createSampleDeck({ subjectName: "আমার বাংলা বই" });
+    expect(deck.slides[0]?.stageIcon).toBe(getDefaultStageIcon("greeting"));
+    expect(deck.slides[0]?.background?.src).toBe("/allicon/welcome-math.jpg");
+    expect(deck.slides[1]?.background?.src).toBe(
+      "/allicon/Bengali Teacher Profile and Lesson Banner.png",
+    );
+    expect(deck.slides[15]?.background?.src).toBe("/allicon/thanks_math.png");
+
+    expect(getDefaultStageBackground("teacher_intro", "প্রাথমিক গণিত").src).toBe(
+      "/allicon/profile and Lesson Introduction.png",
+    );
+    expect(getDefaultStageBackground("outcomes", "প্রাথমিক গণিত").src).toBe(
+      "/allicon/background_math.png",
+    );
+
+    const revalidated = validateSlideDeck(JSON.stringify(deck));
+    expect(revalidated.ok).toBe(true);
+    if (revalidated.ok) {
+      expect(revalidated.deck.slides[3]?.stageIcon).toBe(
+        "/allicon/slidetitle_icons/icon-learning_outcome.webp",
+      );
+      expect(revalidated.deck.slides[15]?.background?.src).toBe("/allicon/thanks_math.png");
+    }
   });
 });
