@@ -112,7 +112,13 @@
   --shadow-pop: 0 6px 0 0 color-mix(in oklab, var(--foreground) 14%, transparent);
   --shadow-pop-primary: 0 6px 0 0 color-mix(in oklab, var(--primary) 60%, black);
   --gradient-sky: linear-gradient(180deg, var(--sky) 0%, var(--background) 70%);
-  --gradient-yard: linear-gradient(180deg, var(--sky) 0%, var(--sky) 40%, oklch(0.8 0.14 135) 40%, oklch(0.72 0.15 140) 100%);
+  --gradient-yard: linear-gradient(
+    180deg,
+    var(--sky) 0%,
+    var(--sky) 40%,
+    oklch(0.8 0.14 135) 40%,
+    oklch(0.72 0.15 140) 100%
+  );
 }
 
 .dark {
@@ -162,8 +168,17 @@
 }
 
 @layer base {
-  body { font-family: var(--font-bn); background-image: var(--gradient-sky); background-attachment: fixed; min-height: 100vh; }
-  h1, h2, h3 { font-family: var(--font-display); }
+  body {
+    font-family: var(--font-bn);
+    background-image: var(--gradient-sky);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+  }
 }
 
 @utility card-play {
@@ -177,12 +192,53 @@
   border: 3px solid var(--color-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-pop);
-  transition: transform .15s, box-shadow .15s, border-color .15s;
-  &:active { transform: translateY(4px); box-shadow: 0 2px 0 0 color-mix(in oklab, var(--foreground) 14%, transparent); }
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    border-color 0.15s;
+  &:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 0 color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
 }
-@utility bg-yard { background-image: var(--gradient-yard); }
+@utility bg-yard {
+  background-image: var(--gradient-yard);
+}
 
-@keyframes pop-in { 0% { transform: scale(.6); opacity: 0 } 70% { transform: scale(1.08) } 100% { transform: scale(1); opacity: 1 } }
-@keyframes bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-6px) } }
-@utility animate-pop { animation: pop-in .4s ease-out both; }
-@utility animate-bob { animation: bob 2.4s ease-in-out infinite; }
+@keyframes pop-in {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+@utility animate-pop {
+  animation: pop-in 0.4s ease-out both;
+}
+@utility animate-bob {
+  animation: bob 2.4s ease-in-out infinite;
+}
+
+@utility slide-canvas {
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  position: relative;
+  overflow: hidden;
+}

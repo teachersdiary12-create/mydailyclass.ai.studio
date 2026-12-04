@@ -14,7 +14,10 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as Ca222RouteImport } from './routes/ca2-22'
 import { Route as PlayRouteImport } from './routes/play'
+import { Route as SlidesRouteImport } from './routes/slides'
 import { Route as TeacherRouteImport } from './routes/teacher'
+import { Route as AdminIconsRouteImport } from './routes/admin_.icons'
+import { Route as AdminSlidesRouteImport } from './routes/admin_.slides'
 import { Route as AdminToolsRouteImport } from './routes/admin_.tools'
 import { Route as Ca222ItemItemIdRouteImport } from './routes/ca2-22-item.$itemId'
 import { Route as ItemItemIdRouteImport } from './routes/item.$itemId'
@@ -46,9 +49,24 @@ const PlayRoute = PlayRouteImport.update({
   path: '/play',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SlidesRoute = SlidesRouteImport.update({
+  id: '/slides',
+  path: '/slides',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TeacherRoute = TeacherRouteImport.update({
   id: '/teacher',
   path: '/teacher',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIconsRoute = AdminIconsRouteImport.update({
+  id: '/admin_/icons',
+  path: '/admin/icons',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSlidesRoute = AdminSlidesRouteImport.update({
+  id: '/admin_/slides',
+  path: '/admin/slides',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminToolsRoute = AdminToolsRouteImport.update({
@@ -83,7 +101,10 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/ca2-22': typeof Ca222Route
   '/play': typeof PlayRoute
+  '/slides': typeof SlidesRoute
   '/teacher': typeof TeacherRoute
+  '/admin/icons': typeof AdminIconsRoute
+  '/admin/slides': typeof AdminSlidesRoute
   '/admin/tools': typeof AdminToolsRoute
   '/ca2-22-item/$itemId': typeof Ca222ItemItemIdRoute
   '/item/$itemId': typeof ItemItemIdRoute
@@ -96,7 +117,10 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/ca2-22': typeof Ca222Route
   '/play': typeof PlayRoute
+  '/slides': typeof SlidesRoute
   '/teacher': typeof TeacherRoute
+  '/admin/icons': typeof AdminIconsRoute
+  '/admin/slides': typeof AdminSlidesRoute
   '/admin/tools': typeof AdminToolsRoute
   '/ca2-22-item/$itemId': typeof Ca222ItemItemIdRoute
   '/item/$itemId': typeof ItemItemIdRoute
@@ -110,7 +134,10 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/ca2-22': typeof Ca222Route
   '/play': typeof PlayRoute
+  '/slides': typeof SlidesRoute
   '/teacher': typeof TeacherRoute
+  '/admin_/icons': typeof AdminIconsRoute
+  '/admin_/slides': typeof AdminSlidesRoute
   '/admin_/tools': typeof AdminToolsRoute
   '/ca2-22-item/$itemId': typeof Ca222ItemItemIdRoute
   '/item/$itemId': typeof ItemItemIdRoute
@@ -125,7 +152,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ca2-22'
     | '/play'
+    | '/slides'
     | '/teacher'
+    | '/admin/icons'
+    | '/admin/slides'
     | '/admin/tools'
     | '/ca2-22-item/$itemId'
     | '/item/$itemId'
@@ -138,7 +168,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ca2-22'
     | '/play'
+    | '/slides'
     | '/teacher'
+    | '/admin/icons'
+    | '/admin/slides'
     | '/admin/tools'
     | '/ca2-22-item/$itemId'
     | '/item/$itemId'
@@ -151,7 +184,10 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ca2-22'
     | '/play'
+    | '/slides'
     | '/teacher'
+    | '/admin_/icons'
+    | '/admin_/slides'
     | '/admin_/tools'
     | '/ca2-22-item/$itemId'
     | '/item/$itemId'
@@ -165,7 +201,10 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   Ca222Route: typeof Ca222Route
   PlayRoute: typeof PlayRoute
+  SlidesRoute: typeof SlidesRoute
   TeacherRoute: typeof TeacherRoute
+  AdminIconsRoute: typeof AdminIconsRoute
+  AdminSlidesRoute: typeof AdminSlidesRoute
   AdminToolsRoute: typeof AdminToolsRoute
   Ca222ItemItemIdRoute: typeof Ca222ItemItemIdRoute
   ItemItemIdRoute: typeof ItemItemIdRoute
@@ -210,11 +249,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/slides': {
+      id: '/slides'
+      path: '/slides'
+      fullPath: '/slides'
+      preLoaderRoute: typeof SlidesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/teacher': {
       id: '/teacher'
       path: '/teacher'
       fullPath: '/teacher'
       preLoaderRoute: typeof TeacherRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/icons': {
+      id: '/admin_/icons'
+      path: '/admin/icons'
+      fullPath: '/admin/icons'
+      preLoaderRoute: typeof AdminIconsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/slides': {
+      id: '/admin_/slides'
+      path: '/admin/slides'
+      fullPath: '/admin/slides'
+      preLoaderRoute: typeof AdminSlidesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/tools': {
@@ -261,7 +321,10 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   Ca222Route: Ca222Route,
   PlayRoute: PlayRoute,
+  SlidesRoute: SlidesRoute,
   TeacherRoute: TeacherRoute,
+  AdminIconsRoute: AdminIconsRoute,
+  AdminSlidesRoute: AdminSlidesRoute,
   AdminToolsRoute: AdminToolsRoute,
   Ca222ItemItemIdRoute: Ca222ItemItemIdRoute,
   ItemItemIdRoute: ItemItemIdRoute,

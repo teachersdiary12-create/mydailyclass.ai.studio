@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { UserBar } from "@/components/UserBar";
 import { CURRICULUM } from "@/lib/curriculum";
@@ -31,9 +31,15 @@ export const Route = createFileRoute("/slides")({
   head: () => ({
     meta: [
       { title: "পাঠ উপস্থাপন স্লাইড — পরিবেশ বন্ধু" },
-      { name: "description", content: "পিরিয়ডভিত্তিক ১৫ স্লাইডের ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।" },
+      {
+        name: "description",
+        content: "পিরিয়ডভিত্তিক ১৬ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
+      },
       { property: "og:title", content: "পাঠ উপস্থাপন স্লাইড" },
-      { property: "og:description", content: "পিরিয়ডভিত্তিক ১৫ স্লাইডের ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।" },
+      {
+        property: "og:description",
+        content: "পিরিয়ডভিত্তিক ১৬ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -43,6 +49,7 @@ export const Route = createFileRoute("/slides")({
 
 function SlidesViewerPage() {
   const { c = 0, s = 0, k = 0, p = 0 } = Route.useSearch();
+  const navigate = useNavigate();
   const { roles } = useAuth();
   const chapterKey = `${c}/${s}/${k}`;
 
@@ -60,7 +67,7 @@ function SlidesViewerPage() {
   const chapter = subj?.chapters[k];
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:py-8">
+    <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
       <UserBar />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <nav className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -130,7 +137,10 @@ function SlidesViewerPage() {
           )}
         </div>
       ) : record.deck ? (
-        <SlideDeckPlayer deck={record.deck} />
+        <SlideDeckPlayer
+          deck={record.deck}
+          onExit={() => void navigate({ to: "/", search: { c, s, k } })}
+        />
       ) : (
         <div className="card-play space-y-4 p-5 text-center">
           <p className="font-bold">বাহ্যিক স্লাইড লিংক:</p>

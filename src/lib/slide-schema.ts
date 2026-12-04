@@ -1,19 +1,32 @@
-export type SlideStageId =
+import { buildSafeYouTubeEmbedUrl, extractYouTubeVideoId } from "./youtube";
+
+export type SlideStage16Id =
   | "greeting"
   | "teacher_intro"
   | "lesson_intro"
   | "outcomes"
   | "warmup"
   | "declaration"
+  | "practice_question"
+  | "practice_task"
+  | "practice"
+  | "individual_work"
+  | "pair_work"
+  | "group_work"
+  | "group_presentation"
+  | "evaluation"
+  | "homework"
+  | "thank_you";
+
+export type LegacySlideStageId =
   | "presentation_listen"
   | "presentation_speak"
   | "word_building"
   | "letter_writing"
   | "textbook_open"
-  | "loud_reading"
-  | "group_work"
-  | "evaluation"
-  | "homework";
+  | "loud_reading";
+
+export type SlideStageId = SlideStage16Id | LegacySlideStageId;
 
 export type SlideVisualItem = {
   emoji: string;
@@ -36,17 +49,44 @@ export type SlideGroupTask = {
   color?: string | undefined;
 };
 
+export type SlideMediaImage = {
+  id: string;
+  src: string;
+  alt: string;
+  caption?: string | undefined;
+  position?: "center" | "left" | "right" | "top" | "grid" | undefined;
+  fit?: "contain" | "cover" | undefined;
+  size?: "sm" | "md" | "lg" | "full" | undefined;
+  sha?: string | undefined;
+};
+
+export type SlideMediaVideo = {
+  provider: "youtube";
+  videoId: string;
+  title?: string | undefined;
+  embedUrl: string;
+  aspectRatio?: "16:9" | "4:3" | undefined;
+  position?: "center" | "right" | "below" | undefined;
+};
+
+export type SlideMedia = {
+  images?: SlideMediaImage[] | undefined;
+  video?: SlideMediaVideo | null | undefined;
+};
+
 export type SlideItem = {
   slideNumber: number;
   stepNumber: number;
   stage: SlideStageId;
   stageLabel: string;
+  legacyStage?: LegacySlideStageId | undefined;
   title: string;
   subtitle?: string | undefined;
   body?: string | undefined;
   speechText?: string | undefined;
   emoji?: string | undefined;
   imageUrl?: string | undefined;
+  media?: SlideMedia | undefined;
   // Stage-specific structured fields
   teacherName?: string | undefined;
   teacherTitle?: string | undefined;
@@ -72,17 +112,163 @@ export type SlideItem = {
   homework?: string | undefined;
 };
 
+export type LessonMetadata = {
+  className?: string | undefined;
+  subjectName?: string | undefined;
+  chapterName?: string | undefined;
+  periodLabel?: string | undefined;
+  periodTitle?: string | undefined;
+  teacherName?: string | undefined;
+  teacherTitle?: string | undefined;
+  schoolName?: string | undefined;
+};
+
+export type PresentationSettings = {
+  aspectRatio: "16:9";
+  width: number;
+  height: number;
+  fullscreenEnabled: boolean;
+};
+
 export type LessonSlideDeck = {
-  version: 1;
+  version: 1 | 2;
   title: string;
   className?: string | undefined;
   subjectName?: string | undefined;
   chapterName?: string | undefined;
   periodLabel?: string | undefined;
   periodTitle?: string | undefined;
+  lessonMetadata?: LessonMetadata | undefined;
+  presentationSettings?: PresentationSettings | undefined;
   slides: SlideItem[];
 };
 
+export const SLIDE_STAGES_16: {
+  stepNumber: number;
+  stage: SlideStage16Id;
+  stageLabel: string;
+  emoji: string;
+  defaultTitle: string;
+  required?: boolean;
+}[] = [
+  {
+    stepNumber: 1,
+    stage: "greeting",
+    stageLabel: "শুভেচ্ছা ও স্বাগতম",
+    emoji: "🌺",
+    defaultTitle: "সবাইকে শুভেচ্ছা ও স্বাগতম",
+  },
+  {
+    stepNumber: 2,
+    stage: "teacher_intro",
+    stageLabel: "শিক্ষক পরিচিতি",
+    emoji: "👩‍🏫",
+    defaultTitle: "শিক্ষক পরিচিতি",
+  },
+  {
+    stepNumber: 3,
+    stage: "lesson_intro",
+    stageLabel: "পাঠ পরিচিতি",
+    emoji: "📚",
+    defaultTitle: "পাঠ পরিচিতি",
+  },
+  {
+    stepNumber: 4,
+    stage: "outcomes",
+    stageLabel: "শিখনফল",
+    emoji: "🎯",
+    defaultTitle: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
+  },
+  {
+    stepNumber: 5,
+    stage: "warmup",
+    stageLabel: "আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায়",
+    emoji: "🖼️",
+    defaultTitle: "আবেগ সৃষ্টি ও বাস্তব অভিজ্ঞতা",
+  },
+  {
+    stepNumber: 6,
+    stage: "declaration",
+    stageLabel: "পাঠ ঘোষণা",
+    emoji: "📢",
+    defaultTitle: "আজকের পাঠ ঘোষণা",
+  },
+  {
+    stepNumber: 7,
+    stage: "practice_question",
+    stageLabel: "অনুশীলন — মূল প্রশ্ন",
+    emoji: "❓",
+    defaultTitle: "অনুশীলন — মূল প্রশ্ন",
+    required: true,
+  },
+  {
+    stepNumber: 8,
+    stage: "practice_task",
+    stageLabel: "অনুশীলন — কাজ",
+    emoji: "🛠️",
+    defaultTitle: "অনুশীলন — হাতে-কলমে কাজ",
+    required: true,
+  },
+  {
+    stepNumber: 9,
+    stage: "practice",
+    stageLabel: "অনুশীলন",
+    emoji: "📖",
+    defaultTitle: "পাঠ উপস্থাপন ও অনুশীলন",
+    required: true,
+  },
+  {
+    stepNumber: 10,
+    stage: "individual_work",
+    stageLabel: "একক কাজ",
+    emoji: "🙋",
+    defaultTitle: "একক কাজ",
+  },
+  {
+    stepNumber: 11,
+    stage: "pair_work",
+    stageLabel: "জোড়ায় কাজ",
+    emoji: "🤝",
+    defaultTitle: "জোড়ায় কাজ",
+  },
+  {
+    stepNumber: 12,
+    stage: "group_work",
+    stageLabel: "দলীয় কাজ",
+    emoji: "👥",
+    defaultTitle: "দলীয় কাজ",
+  },
+  {
+    stepNumber: 13,
+    stage: "group_presentation",
+    stageLabel: "দলীয় উপস্থাপনা",
+    emoji: "🎤",
+    defaultTitle: "দলীয় উপস্থাপনা",
+  },
+  {
+    stepNumber: 14,
+    stage: "evaluation",
+    stageLabel: "মূল্যায়ন",
+    emoji: "📝",
+    defaultTitle: "মূল্যায়ন",
+  },
+  {
+    stepNumber: 15,
+    stage: "homework",
+    stageLabel: "বাড়ির কাজ",
+    emoji: "🏠",
+    defaultTitle: "বাড়ির কাজ",
+  },
+  {
+    stepNumber: 16,
+    stage: "thank_you",
+    stageLabel: "ধন্যবাদ ও সমাপ্তি",
+    emoji: "🙏",
+    defaultTitle: "সবাইকে ধন্যবাদ ও সমাপ্তি",
+  },
+];
+
+// Preserved legacy presets for backward compatibility with v1 15-slide decks
 export const SLIDE_STAGE_PRESETS: {
   slideNumber: number;
   stepNumber: number;
@@ -91,133 +277,161 @@ export const SLIDE_STAGE_PRESETS: {
   emoji: string;
   defaultTitle: string;
 }[] = [
-  {
-    slideNumber: 1,
-    stepNumber: 1,
-    stage: "greeting",
-    stageLabel: "১. শুভেচ্ছা ও স্বাগতম",
-    emoji: "👋",
-    defaultTitle: "সবাইকে স্বাগতম",
-  },
-  {
-    slideNumber: 2,
-    stepNumber: 2,
-    stage: "teacher_intro",
-    stageLabel: "২. শিক্ষক পরিচিতি",
-    emoji: "👩‍🏫",
-    defaultTitle: "শিক্ষক পরিচিতি",
-  },
-  {
-    slideNumber: 3,
-    stepNumber: 2,
-    stage: "lesson_intro",
-    stageLabel: "২. পাঠ পরিচিতি",
-    emoji: "📚",
-    defaultTitle: "পাঠ পরিচিতি",
-  },
-  {
-    slideNumber: 4,
-    stepNumber: 3,
-    stage: "outcomes",
-    stageLabel: "৩. শিখনফল",
-    emoji: "🎯",
-    defaultTitle: "শিখনফল (শোনা, বলা, পড়া, লেখা)",
-  },
-  {
-    slideNumber: 5,
-    stepNumber: 4,
-    stage: "warmup",
-    stageLabel: "৪. আবেগ সৃষ্টি / পূর্বজ্ঞান যাচাই",
-    emoji: "🖼️",
-    defaultTitle: "ছবি দেখি ও বলি",
-  },
-  {
-    slideNumber: 6,
-    stepNumber: 5,
-    stage: "declaration",
-    stageLabel: "৫. পাঠ ঘোষণা",
-    emoji: "📢",
-    defaultTitle: "আজকের পাঠ ঘোষণা",
-  },
-  {
-    slideNumber: 7,
-    stepNumber: 6,
-    stage: "presentation_listen",
-    stageLabel: "৬. পাঠ উপস্থাপন (শোনা)",
+  ...SLIDE_STAGES_16.map((s, idx) => ({
+    slideNumber: idx + 1,
+    ...s,
+  })),
+];
+
+const LEGACY_PRESET_MAP: Record<
+  LegacySlideStageId,
+  { stepNumber: number; stageLabel: string; emoji: string; defaultTitle: string }
+> = {
+  presentation_listen: {
+    stepNumber: 9,
+    stageLabel: "পাঠ উপস্থাপন (শোনা)",
     emoji: "👂",
     defaultTitle: "ছবি দেখি ও শুনি",
   },
-  {
-    slideNumber: 8,
-    stepNumber: 6,
-    stage: "presentation_speak",
-    stageLabel: "৬. পাঠ উপস্থাপন (বলা)",
+  presentation_speak: {
+    stepNumber: 9,
+    stageLabel: "পাঠ উপস্থাপন (বলা)",
     emoji: "🗣️",
     defaultTitle: "ছবির সাথে মিলিয়ে বলি",
   },
-  {
-    slideNumber: 9,
-    stepNumber: 6,
-    stage: "word_building",
-    stageLabel: "৬. নতুন শব্দ গঠন",
+  word_building: {
+    stepNumber: 9,
+    stageLabel: "নতুন শব্দ গঠন",
     emoji: "🧩",
     defaultTitle: "নতুন শব্দ গঠন করি",
   },
-  {
-    slideNumber: 10,
-    stepNumber: 6,
-    stage: "letter_writing",
-    stageLabel: "৬. বর্ণ লেখার নিয়ম",
+  letter_writing: {
+    stepNumber: 9,
+    stageLabel: "বর্ণ লেখার নিয়ম",
     emoji: "✍️",
     defaultTitle: "সঠিক প্রবাহে বর্ণ লেখা",
   },
-  {
-    slideNumber: 11,
-    stepNumber: 7,
-    stage: "textbook_open",
-    stageLabel: "৭. পাঠ্যবই সংযোগ",
+  textbook_open: {
+    stepNumber: 8,
+    stageLabel: "পাঠ্যবই সংযোগ",
     emoji: "📖",
     defaultTitle: "পাঠ্যবইয়ের পৃষ্ঠা খুলি",
   },
-  {
-    slideNumber: 12,
-    stepNumber: 7,
-    stage: "loud_reading",
-    stageLabel: "৭. সরব পাঠ",
+  loud_reading: {
+    stepNumber: 9,
+    stageLabel: "সরব পাঠ",
     emoji: "🔊",
     defaultTitle: "প্রমিত উচ্চারণে সরব পাঠ",
   },
-  {
-    slideNumber: 13,
-    stepNumber: 8,
-    stage: "group_work",
-    stageLabel: "৮. দলীয় কাজ",
-    emoji: "👥",
-    defaultTitle: "দলীয় কাজ",
-  },
-  {
-    slideNumber: 14,
-    stepNumber: 9,
-    stage: "evaluation",
-    stageLabel: "৯. মূল্যায়ন",
-    emoji: "📝",
-    defaultTitle: "একক মূল্যায়ন",
-  },
-  {
-    slideNumber: 15,
-    stepNumber: 10,
-    stage: "homework",
-    stageLabel: "১০. বাড়ির কাজ ও সমাপ্তি",
-    emoji: "🏠",
-    defaultTitle: "বাড়ির কাজ ও ধন্যবাদ",
-  },
+};
+
+export const MANDATORY_STAGES: SlideStage16Id[] = [
+  "practice_question",
+  "practice_task",
+  "practice",
 ];
 
-const VALID_STAGES = new Set<SlideStageId>(SLIDE_STAGE_PRESETS.map((p) => p.stage));
+const STAGE_16_BY_ID = new Map(SLIDE_STAGES_16.map((s) => [s.stage, s]));
+const VALID_STAGES = new Set<SlideStageId>([
+  ...SLIDE_STAGES_16.map((p) => p.stage),
+  "presentation_listen",
+  "presentation_speak",
+  "word_building",
+  "letter_writing",
+  "textbook_open",
+  "loud_reading",
+]);
+
+export function getStagePreset(stage: SlideStageId) {
+  const found16 = STAGE_16_BY_ID.get(stage as SlideStage16Id);
+  if (found16) return found16;
+  const legacy = LEGACY_PRESET_MAP[stage as LegacySlideStageId];
+  if (legacy) return { stage, ...legacy };
+  return SLIDE_STAGES_16[0]!;
+}
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 const strArr = (v: unknown): string[] =>
   Array.isArray(v) ? v.map((x) => str(x)).filter(Boolean) : [];
+
+function parseMedia(rawMedia: unknown): SlideMedia | undefined {
+  if (!rawMedia || typeof rawMedia !== "object" || Array.isArray(rawMedia)) return undefined;
+  const m = rawMedia as Record<string, unknown>;
+
+  const images: SlideMediaImage[] = Array.isArray(m["images"])
+    ? m["images"]
+        .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+        .map((img, i): SlideMediaImage | null => {
+          const src = str(img["src"]);
+          if (!src || /^(javascript|vbscript):/i.test(src)) return null;
+          const pos = str(img["position"]);
+          const fit = str(img["fit"]);
+          const size = str(img["size"]);
+          return {
+            id: str(img["id"]) || `img_${i + 1}`,
+            src,
+            alt: str(img["alt"]) || "স্লাইড ছবি",
+            caption: str(img["caption"]) || undefined,
+            position:
+              pos === "center" ||
+              pos === "left" ||
+              pos === "right" ||
+              pos === "top" ||
+              pos === "grid"
+                ? pos
+                : "center",
+            fit: fit === "cover" || fit === "contain" ? fit : "contain",
+            size: size === "sm" || size === "md" || size === "lg" || size === "full" ? size : "md",
+            sha: str(img["sha"]) || undefined,
+          };
+        })
+        .filter((x): x is SlideMediaImage => x !== null)
+    : [];
+
+  let video: SlideMediaVideo | null = null;
+  if (m["video"] && typeof m["video"] === "object" && !Array.isArray(m["video"])) {
+    const v = m["video"] as Record<string, unknown>;
+    const rawId = str(v["videoId"]);
+    const rawEmbed = str(v["embedUrl"]);
+    let videoId = "";
+    let embedUrl = "";
+
+    const fromId = rawId ? buildSafeYouTubeEmbedUrl(rawId) : null;
+    if (fromId) {
+      videoId = rawId;
+      embedUrl = fromId;
+    } else if (rawEmbed) {
+      const parsed = extractYouTubeVideoId(rawEmbed);
+      if (parsed.ok) {
+        videoId = parsed.videoId;
+        embedUrl = parsed.embedUrl;
+      }
+    }
+
+    if (videoId && embedUrl) {
+      const ratio = str(v["aspectRatio"]);
+      const vPos = str(v["position"]);
+      video = {
+        provider: "youtube",
+        videoId,
+        title: str(v["title"]) || "পাঠের সহায়ক ভিডিও",
+        embedUrl,
+        aspectRatio: ratio === "4:3" || ratio === "16:9" ? ratio : "16:9",
+        position: vPos === "center" || vPos === "right" || vPos === "below" ? vPos : "center",
+      };
+    }
+  }
+
+  if (
+    images.length === 0 &&
+    video === null &&
+    m["video"] === undefined &&
+    m["images"] === undefined
+  ) {
+    return undefined;
+  }
+  return { images, video };
+}
 
 export function validateSlideDeck(
   input: unknown,
@@ -254,23 +468,35 @@ export function validateSlideDeck(
 
   const rawSlides = Array.isArray(obj["slides"]) ? obj["slides"] : [];
   if (!rawSlides.length) {
-    errors.push("slides তালিকা খালি — কমপক্ষে ১টি (প্রস্তাবিত ১৫টি) স্লাইড থাকতে হবে।");
+    errors.push("slides তালিকা খালি — কমপক্ষে ১টি স্লাইড থাকতে হবে।");
   }
-  if (rawSlides.length > 30) {
-    errors.push("সর্বোচ্চ ৩০টি স্লাইড দেওয়া যাবে।");
+  if (rawSlides.length > 60) {
+    errors.push("সর্বোচ্চ ৬০টি স্লাইড দেওয়া যাবে।");
   }
+
+  const rawMeta =
+    obj["lessonMetadata"] && typeof obj["lessonMetadata"] === "object"
+      ? (obj["lessonMetadata"] as Record<string, unknown>)
+      : undefined;
+
+  const className =
+    str(obj["className"]) || (rawMeta ? str(rawMeta["className"]) : "") || undefined;
+  const subjectName =
+    str(obj["subjectName"]) || (rawMeta ? str(rawMeta["subjectName"]) : "") || undefined;
+  const chapterName =
+    str(obj["chapterName"]) || (rawMeta ? str(rawMeta["chapterName"]) : "") || undefined;
+  const periodLabel =
+    str(obj["periodLabel"]) || (rawMeta ? str(rawMeta["periodLabel"]) : "") || undefined;
+  const periodTitle =
+    str(obj["periodTitle"]) || (rawMeta ? str(rawMeta["periodTitle"]) : "") || undefined;
 
   const slides: SlideItem[] = rawSlides.map((item, idx) => {
     const s = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     const num = Number(s["slideNumber"]) || idx + 1;
-    const preset =
-      SLIDE_STAGE_PRESETS.find((p) => p.slideNumber === num) ??
-      SLIDE_STAGE_PRESETS[idx] ??
-      SLIDE_STAGE_PRESETS[0]!;
-
     const rawStage = str(s["stage"]) as SlideStageId;
-    const stage: SlideStageId = VALID_STAGES.has(rawStage) ? rawStage : preset.stage;
-    const matchedPreset = SLIDE_STAGE_PRESETS.find((p) => p.stage === stage) ?? preset;
+    const fallbackPreset = SLIDE_STAGES_16[Math.min(idx, SLIDE_STAGES_16.length - 1)]!;
+    const stage: SlideStageId = VALID_STAGES.has(rawStage) ? rawStage : fallbackPreset.stage;
+    const matchedPreset = getStagePreset(stage);
 
     const slideTitle = str(s["title"]);
     if (!slideTitle) {
@@ -323,17 +549,22 @@ export function validateSlideDeck(
           .filter((o) => o.label)
       : undefined;
 
+    const rawLegacyStage = str(s["legacyStage"]) as LegacySlideStageId;
+    const media = parseMedia(s["media"]);
+
     return {
       slideNumber: num,
       stepNumber: Number(s["stepNumber"]) || matchedPreset.stepNumber,
       stage,
       stageLabel: str(s["stageLabel"]) || matchedPreset.stageLabel,
+      ...(VALID_STAGES.has(rawLegacyStage) ? { legacyStage: rawLegacyStage } : {}),
       title: slideTitle || matchedPreset.defaultTitle,
       subtitle: str(s["subtitle"]) || undefined,
       body: str(s["body"]) || undefined,
       speechText: str(s["speechText"]) || undefined,
       emoji: str(s["emoji"]) || matchedPreset.emoji,
       imageUrl: str(s["imageUrl"]) || undefined,
+      ...(media ? { media } : {}),
       teacherName: str(s["teacherName"]) || undefined,
       teacherTitle: str(s["teacherTitle"]) || undefined,
       schoolName: str(s["schoolName"]) || undefined,
@@ -364,16 +595,38 @@ export function validateSlideDeck(
     return { ok: false, errors };
   }
 
+  const version = Number(obj["version"]) === 2 ? 2 : 1;
+  const rawPres =
+    obj["presentationSettings"] && typeof obj["presentationSettings"] === "object"
+      ? (obj["presentationSettings"] as Record<string, unknown>)
+      : undefined;
+
   return {
     ok: true,
     deck: {
-      version: 1,
+      version,
       title,
-      className: str(obj["className"]) || undefined,
-      subjectName: str(obj["subjectName"]) || undefined,
-      chapterName: str(obj["chapterName"]) || undefined,
-      periodLabel: str(obj["periodLabel"]) || undefined,
-      periodTitle: str(obj["periodTitle"]) || undefined,
+      className,
+      subjectName,
+      chapterName,
+      periodLabel,
+      periodTitle,
+      lessonMetadata: {
+        className,
+        subjectName,
+        chapterName,
+        periodLabel,
+        periodTitle,
+        teacherName: rawMeta ? str(rawMeta["teacherName"]) || undefined : undefined,
+        teacherTitle: rawMeta ? str(rawMeta["teacherTitle"]) || undefined : undefined,
+        schoolName: rawMeta ? str(rawMeta["schoolName"]) || undefined : undefined,
+      },
+      presentationSettings: {
+        aspectRatio: "16:9",
+        width: Number(rawPres?.["width"]) || 1280,
+        height: Number(rawPres?.["height"]) || 720,
+        fullscreenEnabled: rawPres?.["fullscreenEnabled"] !== false,
+      },
       slides,
     },
   };
@@ -386,275 +639,508 @@ export function tryParseDeckFromSlideUrl(slideUrl: string): LessonSlideDeck | nu
   return v.ok ? v.deck : null;
 }
 
+export type StageCoverageReport = {
+  presentStages: SlideStage16Id[];
+  missingStages: { stage: SlideStage16Id; stageLabel: string; required: boolean }[];
+  missingMandatory: { stage: SlideStage16Id; stageLabel: string }[];
+  orderWarnings: string[];
+  isPublishReady: boolean;
+};
+
+export function validateDeckStages(deck: LessonSlideDeck): StageCoverageReport {
+  const mapStageTo16 = (s: SlideItem): SlideStage16Id => {
+    if (STAGE_16_BY_ID.has(s.stage as SlideStage16Id)) return s.stage as SlideStage16Id;
+    if (s.stage === "textbook_open") return "practice_task";
+    return "practice";
+  };
+
+  const presentSet = new Set<SlideStage16Id>(deck.slides.map(mapStageTo16));
+  const missingStages = SLIDE_STAGES_16.filter((p) => !presentSet.has(p.stage)).map((p) => ({
+    stage: p.stage,
+    stageLabel: p.stageLabel,
+    required: Boolean(p.required),
+  }));
+  const missingMandatory = missingStages
+    .filter((m) => MANDATORY_STAGES.includes(m.stage))
+    .map(({ stage, stageLabel }) => ({ stage, stageLabel }));
+
+  const orderWarnings: string[] = [];
+  let maxStep = 0;
+  for (const sl of deck.slides) {
+    const mapped = mapStageTo16(sl);
+    const step = STAGE_16_BY_ID.get(mapped)?.stepNumber ?? sl.stepNumber;
+    if (step < maxStep) {
+      orderWarnings.push(`স্লাইড ${sl.slideNumber} (${sl.stageLabel}) নির্ধারিত ক্রমের বাইরে রয়েছে।`);
+    }
+    if (step > maxStep) maxStep = step;
+  }
+
+  return {
+    presentStages: Array.from(presentSet),
+    missingStages,
+    missingMandatory,
+    orderWarnings,
+    isPublishReady: missingMandatory.length === 0,
+  };
+}
+
+export function renumberSlides(slides: SlideItem[]): SlideItem[] {
+  return slides.map((s, idx) => {
+    const preset = getStagePreset(s.stage);
+    return {
+      ...s,
+      slideNumber: idx + 1,
+      stepNumber: preset.stepNumber,
+    };
+  });
+}
+
+export function sortSlidesByStageOrder(slides: SlideItem[]): SlideItem[] {
+  const sorted = [...slides].sort((a, b) => {
+    const sa = getStagePreset(a.stage).stepNumber;
+    const sb = getStagePreset(b.stage).stepNumber;
+    if (sa !== sb) return sa - sb;
+    return a.slideNumber - b.slideNumber;
+  });
+  return renumberSlides(sorted);
+}
+
+/**
+ * Migration Adapter: Losslessly converts v1 15-slide decks into the v2 16-stage schema.
+ * Preserves all visuals, words, traceTarget, strokeSteps, readingLines, groups, gridChars, evaluationOptions.
+ */
+export function migrateDeckToV2(inputDeck: LessonSlideDeck): LessonSlideDeck {
+  const meta: LessonMetadata = {
+    className: inputDeck.className ?? inputDeck.lessonMetadata?.className,
+    subjectName: inputDeck.subjectName ?? inputDeck.lessonMetadata?.subjectName,
+    chapterName: inputDeck.chapterName ?? inputDeck.lessonMetadata?.chapterName,
+    periodLabel: inputDeck.periodLabel ?? inputDeck.lessonMetadata?.periodLabel,
+    periodTitle: inputDeck.periodTitle ?? inputDeck.lessonMetadata?.periodTitle,
+    teacherName: inputDeck.lessonMetadata?.teacherName,
+    teacherTitle: inputDeck.lessonMetadata?.teacherTitle,
+    schoolName: inputDeck.lessonMetadata?.schoolName,
+  };
+
+  const migratedSlides: SlideItem[] = inputDeck.slides.map((sl) => {
+    let stage: SlideStage16Id;
+    let legacyStage: LegacySlideStageId | undefined = sl.legacyStage;
+
+    if (STAGE_16_BY_ID.has(sl.stage as SlideStage16Id)) {
+      stage = sl.stage as SlideStage16Id;
+    } else {
+      legacyStage = sl.stage as LegacySlideStageId;
+      stage = sl.stage === "textbook_open" ? "practice_task" : "practice";
+    }
+
+    const preset = STAGE_16_BY_ID.get(stage)!;
+    if (sl.stage === "teacher_intro") {
+      meta.teacherName = sl.teacherName ?? meta.teacherName;
+      meta.teacherTitle = sl.teacherTitle ?? meta.teacherTitle;
+      meta.schoolName = sl.schoolName ?? meta.schoolName;
+    }
+
+    // Carry legacy imageUrl into media.images cleanly without losing imageUrl
+    const existingImages = sl.media?.images ?? [];
+    const mergedImages: SlideMediaImage[] =
+      existingImages.length > 0
+        ? existingImages
+        : sl.imageUrl
+          ? [
+              {
+                id: `img_migrated_${sl.slideNumber}`,
+                src: sl.imageUrl,
+                alt: sl.title,
+                position: "center",
+                fit: "contain",
+                size: "md",
+              },
+            ]
+          : [];
+
+    return {
+      ...sl,
+      stage,
+      stepNumber: preset.stepNumber,
+      stageLabel: preset.stageLabel,
+      ...(legacyStage ? { legacyStage } : {}),
+      media: {
+        images: mergedImages,
+        video: sl.media?.video ?? null,
+      },
+    };
+  });
+
+  const existingStages = new Set(migratedSlides.map((s) => s.stage));
+  const defaults = createSampleDeck({
+    className: meta.className,
+    subjectName: meta.subjectName,
+    chapterName: meta.chapterName,
+    periodLabel: meta.periodLabel,
+    periodTitle: meta.periodTitle,
+    teacherName: meta.teacherName,
+    teacherTitle: meta.teacherTitle,
+    schoolName: meta.schoolName,
+  });
+
+  for (const defSlide of defaults.slides) {
+    if (!existingStages.has(defSlide.stage as SlideStage16Id)) {
+      if (defSlide.stage === "thank_you") {
+        // Check if legacy homework carried closing body text
+        const hw = migratedSlides.find((s) => s.stage === "homework");
+        migratedSlides.push({
+          ...defSlide,
+          body: hw?.body || defSlide.body,
+        });
+      } else {
+        migratedSlides.push(defSlide);
+      }
+    }
+  }
+
+  return {
+    version: 2,
+    title: inputDeck.title,
+    className: meta.className,
+    subjectName: meta.subjectName,
+    chapterName: meta.chapterName,
+    periodLabel: meta.periodLabel,
+    periodTitle: meta.periodTitle,
+    lessonMetadata: meta,
+    presentationSettings: {
+      aspectRatio: "16:9",
+      width: 1280,
+      height: 720,
+      fullscreenEnabled: true,
+    },
+    slides: sortSlidesByStageOrder(migratedSlides),
+  };
+}
+
 export function createSampleDeck(ctx?: {
-  className?: string;
-  subjectName?: string;
-  chapterName?: string;
-  periodLabel?: string;
-  periodTitle?: string;
-  tb?: string;
+  className?: string | undefined;
+  subjectName?: string | undefined;
+  chapterName?: string | undefined;
+  periodLabel?: string | undefined;
+  periodTitle?: string | undefined;
+  teacherName?: string | undefined;
+  teacherTitle?: string | undefined;
+  schoolName?: string | undefined;
+  tb?: string | undefined;
 }): LessonSlideDeck {
   const cls = ctx?.className || "প্রথম";
   const subj = ctx?.subjectName || "আমার বাংলা বই";
   const ch = ctx?.chapterName || "পাঠ ১৯: বর্ণ শিখি: ক খ গ ঘ ঙ";
   const pLabel = ctx?.periodLabel || "পিরিয়ড ১";
   const pTitle = ctx?.periodTitle || "বর্ণ 'ক' চেনা, উচ্চারণ, পড়া ও লেখা";
+  const teacherName = ctx?.teacherName || "শ্রেণি শিক্ষক";
+  const teacherTitle = ctx?.teacherTitle || "সহকারী শিক্ষক";
+  const schoolName = ctx?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়";
   const tbPage = ctx?.tb || "২৬ পৃষ্ঠা";
 
+  const slides: SlideItem[] = [
+    {
+      slideNumber: 1,
+      stepNumber: 1,
+      stage: "greeting",
+      stageLabel: "শুভেচ্ছা ও স্বাগতম",
+      emoji: "🌺",
+      title: "সবাইকে শুভেচ্ছা ও স্বাগতম!",
+      subtitle: "শুভ সকাল প্রিয় শিক্ষার্থীরা",
+      body: "আজকের আনন্দময় পাঠে তোমাদের সবাইকে স্বাগতম। চলো আমরা হাসিমুখে নতুন কিছু শিখি!",
+      speechText: "শুভ সকাল প্রিয় শিক্ষার্থীরা! আজকের আনন্দময় পাঠে তোমাদের সবাইকে স্বাগতম।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 2,
+      stepNumber: 2,
+      stage: "teacher_intro",
+      stageLabel: "শিক্ষক পরিচিতি",
+      emoji: "👩‍🏫",
+      title: "শিক্ষক পরিচিতি",
+      subtitle: "চলুন শিক্ষকের সাথে পরিচিত হই",
+      teacherName,
+      teacherTitle,
+      schoolName,
+      body: "আমি তোমাদের সাথে আজকের ক্লাসটি পরিচালনা করব। সবাই মনোযোগ দিয়ে শুনবে ও বলবে।",
+      speechText: `আমি ${teacherName}, ${teacherTitle}, ${schoolName}। চলো আজকের মজার পাঠ শুরু করি।`,
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 3,
+      stepNumber: 3,
+      stage: "lesson_intro",
+      stageLabel: "পাঠ পরিচিতি",
+      emoji: "📚",
+      title: "পাঠ পরিচিতি",
+      subtitle: pTitle,
+      className: cls,
+      subjectName: subj,
+      chapterName: ch,
+      periodLabel: pLabel,
+      body: `আজকের পিরিয়ডে আমরা ${ch}-এর মূল অংশ সুন্দরভাবে শিখব।`,
+      speechText: `শ্রেণি ${cls}, বিষয় ${subj}, অধ্যায় ${ch}, ${pLabel}।`,
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 4,
+      stepNumber: 4,
+      stage: "outcomes",
+      stageLabel: "শিখনফল",
+      emoji: "🎯",
+      title: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
+      subtitle: "পরিমাপযোগ্য শিখনফল (শোনা, বলা, পড়া ও লেখা)",
+      outcomes: [
+        "শোনা: বাক্য ও শব্দে ব্যবহৃত মূল ধ্বনি মনোযোগ দিয়ে শুনে শনাক্ত করতে পারবে।",
+        "বলা: ছবি দেখে প্রমিত উচ্চারণে বর্ণ ও নতুন শব্দ স্পষ্টভাবে বলতে পারবে।",
+        "পড়া: পাঠ্যবইয়ের বর্ণ ও শব্দ চিনে শুদ্ধভাবে পড়তে পারবে।",
+        "লেখা: সঠিক প্রবাহে মাত্রাসহ বর্ণটি সুন্দরভাবে লিখতে পারবে।",
+      ],
+      speechText: "এই পাঠ শেষে শিক্ষার্থীরা শোনা, বলা, পড়া ও লেখার চারটি দক্ষতা অর্জন করবে।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 5,
+      stepNumber: 5,
+      stage: "warmup",
+      stageLabel: "আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায়",
+      emoji: "🖼️",
+      title: "ছবি দেখি ও বাস্তব অভিজ্ঞতা থেকে বলি",
+      subtitle: "বলো তো ছবিগুলোতে কী কী দেখা যাচ্ছে?",
+      visuals: [
+        { emoji: "🚰", label: "কল", caption: "কল থেকে পানি পড়ে" },
+        { emoji: "🍿", label: "খই", caption: "বাটিতে মুড়মুড়ে খই" },
+      ],
+      questions: [
+        "তোমাদের বাড়িতে কি কল আছে? কল দিয়ে কী কাজ করা হয়?",
+        "‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
+      ],
+      speechText: "ছবিগুলো দেখো—কল এবং খই। বলো তো ‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 6,
+      stepNumber: 6,
+      stage: "declaration",
+      stageLabel: "পাঠ ঘোষণা",
+      emoji: "📢",
+      title: "আজকের পাঠ ঘোষণা",
+      subtitle: "আজ আমরা শিখব নতুন একটি বর্ণ",
+      focusSymbol: "ক",
+      body: `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!`,
+      speechText: "আজকের পাঠ হলো ‘ক’ বর্ণ। সবাই একসাথে বলো—ক!",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 7,
+      stepNumber: 7,
+      stage: "practice_question",
+      stageLabel: "অনুশীলন — মূল প্রশ্ন",
+      emoji: "❓",
+      title: "অনুশীলন — মূল প্রশ্ন",
+      subtitle: "ছবি ও পাঠ ভেবে নিচের প্রশ্নগুলোর উত্তর খুঁজে বের করো",
+      questions: [
+        "‘ক’ ধ্বনি দিয়ে শুরু হয় এমন তিনটি পরিচিত জিনিসের নাম বলো।",
+        "কলম, কমলা ও কলস—এই তিনটি শব্দের শুরুতে কোন একই বর্ণ আছে?",
+        "বর্ণের উপরে পূর্ণ মাত্রা কোথায় দিতে হয়?",
+      ],
+      body: "শিক্ষার্থীরা ছবি ও পূর্বজ্ঞান মিলিয়ে মূল প্রশ্নগুলোর উত্তর চিন্তা করবে ও বলবে।",
+      speechText: "এসো মূল প্রশ্নগুলো ভাবি: ক দিয়ে শুরু হয় এমন তিনটি পরিচিত জিনিসের নাম কী কী?",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 8,
+      stepNumber: 8,
+      stage: "practice_task",
+      stageLabel: "অনুশীলন — কাজ",
+      emoji: "🛠️",
+      title: "অনুশীলন — হাতে-কলমে কাজ ও পাঠ্যবই সংযোগ",
+      subtitle: `পাঠ্যবইয়ের ${tbPage} খুলে হাতে-কলমে অনুশীলন`,
+      textbookPage: tbPage,
+      words: [
+        { word: "কলম", parts: ["ক", "ল", "ম"], emoji: "🖊️", sentence: "কলম দিয়ে লিখি।" },
+        { word: "কমলা", parts: ["ক", "ম", "লা"], emoji: "🍊", sentence: "কমলা একটি মিষ্টি ফল।" },
+        { word: "কলস", parts: ["ক", "ল", "স"], emoji: "🏺", sentence: "কলসে পানি রাখি।" },
+      ],
+      body: `তোমাদের পাঠ্যবইয়ের ${tbPage} খোলো এবং কার্ডে চাপ দিয়ে বর্ণ মিলিয়ে শব্দ গঠন অনুশীলন করো।`,
+      speechText: `পাঠ্যবইয়ের ${tbPage} খোলো এবং বর্ণ মিলিয়ে কলম, কমলা ও কলস শব্দ গঠন করো।`,
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 9,
+      stepNumber: 9,
+      stage: "practice",
+      stageLabel: "অনুশীলন",
+      emoji: "✍️",
+      title: "অনুশীলন — উচ্চারণ ও সঠিক প্রবাহে লেখা",
+      subtitle: "প্রথমে বাক্য পড়ো, তারপর বোর্ডে আঙুল বা মাউস দিয়ে লেখো",
+      readingLines: ["ক — কল, কলম, কমলা, কলস।", "কল থেকে পানি পড়ে।", "কলম দিয়ে সুন্দর করে লিখি।"],
+      traceTarget: "ক",
+      strokeSteps: [
+        "১. প্রথমে বাম থেকে ডানে সোজা মাত্রা টানি।",
+        "২. মাত্রার মাঝখান থেকে নিচে ও বামে কোণা করে ঘুরিয়ে আনি।",
+        "৩. ডান পাশে ছোট বাঁকা গোল অংশটি যুক্ত করি।",
+      ],
+      speechText: "এখন প্রমিত উচ্চারণে লাইনগুলো পড়ো এবং ডানের বোর্ডে ক বর্ণ লেখা অনুশীলন করো।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 10,
+      stepNumber: 10,
+      stage: "individual_work",
+      stageLabel: "একক কাজ",
+      emoji: "🙋",
+      title: "একক কাজ",
+      subtitle: "প্রত্যেকে একা একা নিজের খাতায় বা স্ক্রিনে চেষ্টা করো",
+      traceTarget: "ক",
+      questions: [
+        "নিজের খাতায় মাত্রাসহ স্পষ্ট করে ‘ক’ বর্ণটি ৩ বার লেখো।",
+        "তোমার চারপাশের ‘ক’ দিয়ে শুরু এমন ১টি বস্তুর নাম বলো।",
+      ],
+      body: "প্রতিটি শিক্ষার্থী কারও সাহায্য ছাড়া নিজে নিজে কাজটি সম্পন্ন করবে।",
+      speechText: "এবার একক কাজ: সবাই একা একা নিজের খাতায় ও বোর্ডে ‘ক’ বর্ণটি লেখো।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 11,
+      stepNumber: 11,
+      stage: "pair_work",
+      stageLabel: "জোড়ায় কাজ",
+      emoji: "🤝",
+      title: "জোড়ায় কাজ",
+      subtitle: "পাশের বন্ধুর সাথে দুজনে মিলে অনুশীলন করো",
+      visuals: [
+        { emoji: "🖊️", label: "কলম", caption: "বন্ধুকে ‘ক’ দেখাও" },
+        { emoji: "🍊", label: "কমলা", caption: "উচ্চারণ করে শোনাও" },
+        { emoji: "🏺", label: "কলস", caption: "বইয়ে খুঁজে বের করো" },
+      ],
+      body: "একজন পাঠ্যবইয়ে ‘ক’ বর্ণ আঙুল দিয়ে দেখাবে, অন্যজন প্রমিত উচ্চারণে পড়বে—তারপর পালা বদল করবে।",
+      speechText: "জোড়ায় কাজ: পাশের বন্ধুর সাথে মিলে শব্দগুলো বলো ও বর্ণ চিহ্নিত করো।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 12,
+      stepNumber: 12,
+      stage: "group_work",
+      stageLabel: "দলীয় কাজ",
+      emoji: "👥",
+      title: "দলীয় কাজ: ‘ক’ বর্ণ খুঁজে বের করি",
+      subtitle: "দলে মিলে এলোমেলো বর্ণের ঝুড়ি থেকে সব ‘ক’ বর্ণ খুঁজে বের করে চাপ দাও",
+      groups: [
+        { name: "কমলা দল", emoji: "🍊", instruction: "বোর্ড থেকে সব ‘ক’ বর্ণ খুঁজে বের করো।" },
+        { name: "কলস দল", emoji: "🏺", instruction: "‘ক’ দিয়ে গঠিত দুটি নতুন শব্দ লিখো।" },
+      ],
+      targetChar: "ক",
+      gridChars: ["অ", "ক", "খ", "ম", "ক", "ল", "আ", "ক", "গ", "স", "ক", "ই"],
+      speechText: "কমলা দল ও কলস দল মিলে এলোমেলো বর্ণ থেকে ‘ক’ বর্ণ খুঁজে বের করো।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 13,
+      stepNumber: 13,
+      stage: "group_presentation",
+      stageLabel: "দলীয় উপস্থাপনা",
+      emoji: "🎤",
+      title: "দলীয় উপস্থাপনা",
+      subtitle: "প্রতিটি দলের দলনেতা সবার সামনে কাজ উপস্থাপন করবে",
+      groups: [
+        { name: "কমলা দল উপস্থাপনা", emoji: "🍊", instruction: "খুঁজে পাওয়া বর্ণ ও ধ্বনি পড়ে শোনাবে।" },
+        { name: "কলস দল উপস্থাপনা", emoji: "🏺", instruction: "তৈরি করা নতুন শব্দগুলো বোর্ডে দেখাবে।" },
+      ],
+      body: "অন্য দলের শিক্ষার্থীরা মনোযোগ দিয়ে শুনবে ও হাততালি দিয়ে উৎসাহ দেবে।",
+      speechText: "এখন দলীয় উপস্থাপনা—প্রতিটি দলের একজন করে এসে দলের কাজ সবার সামনে দেখাও।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 14,
+      stepNumber: 14,
+      stage: "evaluation",
+      stageLabel: "মূল্যায়ন",
+      emoji: "📝",
+      title: "মূল্যায়ন",
+      subtitle: "সঠিক উত্তরটি বেছে নাও এবং লেখার মাধ্যমে যাচাই করো",
+      evaluationPrompt: "নিচের কোন শব্দটি ‘ক’ বর্ণ দিয়ে শুরু হয়েছে?",
+      evaluationOptions: [
+        { label: "কলম 🖊️", correct: true },
+        { label: "খই 🍿", correct: false },
+        { label: "আম 🥭", correct: false },
+      ],
+      traceTarget: "ক",
+      speechText: "চলো যাচাই করি! সঠিক উত্তরটিতে চাপ দাও এবং ‘ক’ বর্ণটি লিখে দেখাও।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 15,
+      stepNumber: 15,
+      stage: "homework",
+      stageLabel: "বাড়ির কাজ",
+      emoji: "🏠",
+      title: "বাড়ির কাজ",
+      subtitle: "পরবর্তী ক্লাসের জন্য অনুশীলন",
+      homework:
+        "তোমাদের খাতায় সুন্দর করে মাত্রাসহ ‘ক’ বর্ণ ৫ বার লিখে আনবে এবং ‘ক’ দিয়ে ৩টি নতুন শব্দ পরিবারে সবার সাথে বলে অনুশীলন করবে।",
+      speechText: "বাড়ির কাজ হলো খাতায় মাত্রাসহ ‘ক’ বর্ণ ৫ বার সুন্দর করে লিখে আনা।",
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 16,
+      stepNumber: 16,
+      stage: "thank_you",
+      stageLabel: "ধন্যবাদ ও সমাপ্তি",
+      emoji: "🙏",
+      title: "ধন্যবাদ ও আজকের পাঠ সমাপ্তি",
+      subtitle: "সবাইকে অনেক ভালোবাসা ও শুভেচ্ছা",
+      body: "আজকের ক্লাসে মনোযোগ ও আনন্দের সাথে অংশগ্রহণ করার জন্য তোমাদের সবাইকে অসংখ্য ধন্যবাদ! ভালো থেকো, সুস্থ থেকো।",
+      speechText: "আজকের পাঠে অংশ নেওয়ার জন্য সবাইকে অনেক ধন্যবাদ! ভালো থেকো, দেখা হবে পরের ক্লাসে।",
+      media: { images: [], video: null },
+    },
+  ];
+
   return {
-    version: 1,
+    version: 2,
     title: `${ch} — ${pLabel}`,
     className: cls,
     subjectName: subj,
     chapterName: ch,
     periodLabel: pLabel,
     periodTitle: pTitle,
-    slides: [
-      {
-        slideNumber: 1,
-        stepNumber: 1,
-        stage: "greeting",
-        stageLabel: "১. শুভেচ্ছা ও স্বাগতম",
-        emoji: "🌺",
-        title: "সবাইকে শুভেচ্ছা ও স্বাগতম!",
-        subtitle: "শুভ সকাল প্রিয় শিক্ষার্থীরা",
-        body: "আজকের আনন্দময় পাঠে তোমাদের সবাইকে স্বাগতম। চলো আমরা হাসিমুখে নতুন কিছু শিখি!",
-        speechText: "শুভ সকাল প্রিয় শিক্ষার্থীরা! আজকের আনন্দময় পাঠে তোমাদের সবাইকে স্বাগতম।",
-      },
-      {
-        slideNumber: 2,
-        stepNumber: 2,
-        stage: "teacher_intro",
-        stageLabel: "২. শিক্ষক পরিচিতি",
-        emoji: "👩‍🏫",
-        title: "শিক্ষক পরিচিতি",
-        subtitle: "চলুন শিক্ষকের সাথে পরিচিত হই",
-        teacherName: "শ্রেণি শিক্ষক",
-        teacherTitle: "সহকারী শিক্ষক",
-        schoolName: "সরকারি প্রাথমিক বিদ্যালয়",
-        body: "আমি তোমাদের সাথে আজকের ক্লাসটি পরিচালনা করব। সবাই মনোযোগ দিয়ে শুনবে ও বলবে।",
-        speechText: "আমি তোমাদের শ্রেণি শিক্ষক। আজ আমি তোমাদের সাথে এই মজার পাঠটি করব।",
-      },
-      {
-        slideNumber: 3,
-        stepNumber: 2,
-        stage: "lesson_intro",
-        stageLabel: "২. পাঠ পরিচিতি",
-        emoji: "📚",
-        title: "পাঠ পরিচিতি",
-        subtitle: pTitle,
-        className: cls,
-        subjectName: subj,
-        chapterName: ch,
-        periodLabel: pLabel,
-        body: "আজ আমরা সুন্দর একটি বর্ণ ও তার ব্যবহার শিখব।",
-        speechText: `শ্রেণি ${cls}, বিষয় ${subj}, অধ্যায় ${ch}, ${pLabel}।`,
-      },
-      {
-        slideNumber: 4,
-        stepNumber: 3,
-        stage: "outcomes",
-        stageLabel: "৩. শিখনফল",
-        emoji: "🎯",
-        title: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
-        subtitle: "শোনা, বলা, পড়া ও লেখা দক্ষতা অর্জন",
-        outcomes: [
-          "শোনা: বাক্য ও শব্দে ব্যবহৃত ধ্বনি মনোযোগ দিয়ে শুনে শনাক্ত করতে পারবে।",
-          "বলা: ছবি দেখে প্রমিত উচ্চারণে বর্ণ ও শব্দ বলতে পারবে।",
-          "পড়া: পাঠ্যবইয়ের বর্ণ ও শব্দ চিনে শুদ্ধভাবে পড়তে পারবে।",
-          "লেখা: সঠিক প্রবাহে বর্ণটি সুন্দর ও স্পষ্টভাবে লিখতে পারবে।",
-        ],
-        speechText: "এই পাঠ শেষে শিক্ষার্থীরা শোনা, বলা, পড়া ও লেখার চারটি দক্ষতা অর্জন করবে।",
-      },
-      {
-        slideNumber: 5,
-        stepNumber: 4,
-        stage: "warmup",
-        stageLabel: "৪. আবেগ সৃষ্টি / পূর্বজ্ঞান যাচাই",
-        emoji: "🖼️",
-        title: "ছবি দেখি ও চিন্তা করি",
-        subtitle: "বলো তো ছবিগুলোতে কী কী দেখা যাচ্ছে?",
-        visuals: [
-          { emoji: "🚰", label: "কল", caption: "কল থেকে পানি পড়ে" },
-          { emoji: "🍿", label: "খই", caption: "বাটিতে মুড়মুড়ে খই" },
-        ],
-        questions: [
-          "প্রথম ছবিতে আমরা কী দেখতে পাচ্ছি?",
-          "দ্বিতীয় ছবিতে বাটিতে কী আছে?",
-          "‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
-        ],
-        speechText: "ছবিগুলো দেখো—কল এবং খই। বলো তো ‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
-      },
-      {
-        slideNumber: 6,
-        stepNumber: 5,
-        stage: "declaration",
-        stageLabel: "৫. পাঠ ঘোষণা",
-        emoji: "📢",
-        title: "আজকের পাঠ ঘোষণা",
-        subtitle: "আজ আমরা শিখব নতুন একটি বর্ণ",
-        focusSymbol: "ক",
-        body: "আজকের মূল আলোচ্য বর্ণ হলো ‘ক’। চলো আমরা ‘ক’ বর্ণটি চিনি, বলি ও লিখি!",
-        speechText: "আজকের পাঠ হলো ‘ক’ বর্ণ। সবাই একসাথে বলো—ক!",
-      },
-      {
-        slideNumber: 7,
-        stepNumber: 6,
-        stage: "presentation_listen",
-        stageLabel: "৬. পাঠ উপস্থাপন (শোনা)",
-        emoji: "👂",
-        title: "ছবির সাথে মিলিয়ে বাক্য ও শব্দ শুনি",
-        subtitle: "প্রতিটি কার্ডে চাপ দিয়ে মনোযোগ দিয়ে শোনো",
-        visuals: [
-          { emoji: "🚰", label: "কল", caption: "ক-তে কল। কল থেকে পানি পড়ে।" },
-          { emoji: "🍌", label: "কলা", caption: "ক-তে কলা। পাকা কলা খেতে মজা।" },
-          { emoji: "🐦", label: "কাক", caption: "ক-তে কাক। কালো কাক ডাকে কা-কা।" },
-        ],
-        speechText: "মনোযোগ দিয়ে শোনো: ক-তে কল, ক-তে কলা, ক-তে কাক।",
-      },
-      {
-        slideNumber: 8,
-        stepNumber: 6,
-        stage: "presentation_speak",
-        stageLabel: "৬. পাঠ উপস্থাপন (বলা)",
-        emoji: "🗣️",
-        title: "আমার সাথে মিলিয়ে বলো",
-        subtitle: "ছবি দেখে প্রমিত উচ্চারণে শব্দ ও বাক্য বলো",
-        visuals: [
-          { emoji: "🚰", label: "ক — কল", caption: "বলো: ক-ল কল" },
-          { emoji: "🍌", label: "ক — কলা", caption: "বলো: ক-লা কলা" },
-          { emoji: "🖊️", label: "ক — কলম", caption: "বলো: ক-ল-ম কলম" },
-        ],
-        body: "শিক্ষকের পরপর শিক্ষার্থীরা স্পষ্ট ও প্রমিত উচ্চারণে বলবে।",
-        speechText: "আমার সাথে বলো: ক-তে কল, ক-তে কলা, ক-তে কলম।",
-      },
-      {
-        slideNumber: 9,
-        stepNumber: 6,
-        stage: "word_building",
-        stageLabel: "৬. নতুন শব্দ গঠন",
-        emoji: "🧩",
-        title: "‘ক’ দিয়ে নতুন শব্দ গঠন করি",
-        subtitle: "বর্ণের সাথে বর্ণ মিলিয়ে নতুন শব্দ তৈরি শেখা",
-        words: [
-          { word: "কলম", parts: ["ক", "ল", "ম"], emoji: "🖊️", sentence: "কলম দিয়ে লিখি।" },
-          { word: "কমলা", parts: ["ক", "ম", "লা"], emoji: "🍊", sentence: "কমলা একটি মিষ্টি ফল।" },
-          { word: "কলস", parts: ["ক", "ল", "স"], emoji: "🏺", sentence: "কলসে পানি রাখি।" },
-        ],
-        speechText:
-          "চলো নতুন শব্দ গঠন শিখি: ক, ল, ম মিলে হয় কলম; ক, ম, লা মিলে হয় কমলা; ক, ল, স মিলে হয় কলস।",
-      },
-      {
-        slideNumber: 10,
-        stepNumber: 6,
-        stage: "letter_writing",
-        stageLabel: "৬. বর্ণ লেখার নিয়ম",
-        emoji: "✍️",
-        title: "সঠিক প্রবাহে ‘ক’ বর্ণ লেখা অনুশীলন",
-        subtitle: "নির্দেশনা দেখে নিচের বোর্ডে আঙুল বা মাউস দিয়ে লিখে অনুশীলন করো",
-        traceTarget: "ক",
-        strokeSteps: [
-          "১. প্রথমে বাম থেকে ডানে সোজা মাত্রা টানি।",
-          "২. মাত্রার মাঝখান থেকে নিচে ও বামে কোণা করে ঘুরিয়ে আনি।",
-          "৩. ডান পাশে ছোট বাঁকা গোল অংশটি যুক্ত করি।",
-        ],
-        speechText: "সঠিক প্রবাহে মাত্রা দিয়ে ক বর্ণটি লিখি। নিচের বোর্ডে লিখে অনুশীলন করো।",
-      },
-      {
-        slideNumber: 11,
-        stepNumber: 7,
-        stage: "textbook_open",
-        stageLabel: "৭. পাঠ্যবই সংযোগ",
-        emoji: "📖",
-        title: "পাঠ্যবই সংযোগ",
-        subtitle: "সবাই নিজ নিজ বাংলা বই খোলো",
-        textbookPage: tbPage,
-        body: `তোমাদের পাঠ্যবইয়ের ${tbPage} খোলো এবং আঙুল দিয়ে আজকের বর্ণ ও ছবিগুলো মিলিয়ে দেখো।`,
-        speechText: `এখন তোমাদের পাঠ্যবইয়ের ${tbPage} খোলো এবং ছবির সাথে বর্ণটি মিলিয়ে দেখো।`,
-      },
-      {
-        slideNumber: 12,
-        stepNumber: 7,
-        stage: "loud_reading",
-        stageLabel: "৭. সরব পাঠ",
-        emoji: "🔊",
-        title: "প্রমিত উচ্চারণে সরব পাঠ",
-        subtitle: "প্রতিটি লাইনে চাপ দিয়ে শোনো ও জোরে জোরে পড়ো",
-        readingLines: [
-          "ক — কল, কলম, কমলা, কলস।",
-          "কল থেকে পানি পড়ে।",
-          "কলম দিয়ে সুন্দর করে লিখি।",
-          "কমলা খাওয়া স্বাস্থ্যের জন্য ভালো।",
-        ],
-        speechText: "কল থেকে পানি পড়ে। কলম দিয়ে সুন্দর করে লিখি। কমলা খাওয়া স্বাস্থ্যের জন্য ভালো।",
-      },
-      {
-        slideNumber: 13,
-        stepNumber: 8,
-        stage: "group_work",
-        stageLabel: "৮. দলীয় কাজ",
-        emoji: "👥",
-        title: "দলীয় কাজ: ‘ক’ বর্ণ খুঁজে বের করি",
-        subtitle: "নিচের এলোমেলো বর্ণের ঝুড়ি থেকে সব ‘ক’ বর্ণ খুঁজে বের করে চাপ দাও",
-        groups: [
-          { name: "কমলা দল", emoji: "🍊", instruction: "বোর্ড থেকে ‘ক’ বর্ণ খুঁজে গোল দাগ দাও।" },
-          { name: "কলস দল", emoji: "🏺", instruction: "‘ক’ দিয়ে গঠিত দুটি নতুন শব্দ বলো।" },
-        ],
-        targetChar: "ক",
-        gridChars: ["অ", "ক", "খ", "ম", "ক", "ল", "আ", "ক", "গ", "স", "ক", "ই"],
-        speechText: "কমলা দল ও কলস দল মিলে এলোমেলো বর্ণ থেকে ‘ক’ বর্ণ খুঁজে বের করো।",
-      },
-      {
-        slideNumber: 14,
-        stepNumber: 9,
-        stage: "evaluation",
-        stageLabel: "৯. মূল্যায়ন",
-        emoji: "📝",
-        title: "একক মূল্যায়ন",
-        subtitle: "সঠিক উত্তরটি বেছে নাও এবং নিচের বোর্ডে ‘ক’ বর্ণটি লেখো",
-        evaluationPrompt: "নিচের কোন শব্দটি ‘ক’ বর্ণ দিয়ে শুরু হয়েছে?",
-        evaluationOptions: [
-          { label: "কলম 🖊️", correct: true },
-          { label: "খই 🍿", correct: false },
-          { label: "আম 🥭", correct: false },
-        ],
-        traceTarget: "ক",
-        speechText: "নিজের খাতায় বা স্ক্রিনে ‘ক’ বর্ণটি লেখো এবং সঠিক উত্তরটি বেছে নাও।",
-      },
-      {
-        slideNumber: 15,
-        stepNumber: 10,
-        stage: "homework",
-        stageLabel: "১০. বাড়ির কাজ ও সমাপ্তি",
-        emoji: "🏠",
-        title: "বাড়ির কাজ ও সমাপ্তি",
-        subtitle: "পরবর্তী ক্লাসের জন্য অনুশীলন",
-        homework:
-          "তোমাদের খাতায় সুন্দর করে মাত্রাসহ ‘ক’ বর্ণ ৫ বার লিখে আনবে এবং ‘ক’ দিয়ে ৩টি শব্দ বলে শোনাবে।",
-        body: "আজকের ক্লাসে সক্রিয়ভাবে অংশগ্রহণ করার জন্য সবাইকে অনেক ধন্যবাদ! ভালো থেকো, সুস্থ থেকো।",
-        speechText: "বাড়ির কাজ হলো খাতায় ‘ক’ বর্ণ ৫ বার লিখে আনা। সবাইকে ধন্যবাদ, ভালো থেকো!",
-      },
-    ],
+    lessonMetadata: {
+      className: cls,
+      subjectName: subj,
+      chapterName: ch,
+      periodLabel: pLabel,
+      periodTitle: pTitle,
+      teacherName,
+      teacherTitle,
+      schoolName,
+    },
+    presentationSettings: {
+      aspectRatio: "16:9",
+      width: 1280,
+      height: 720,
+      fullscreenEnabled: true,
+    },
+    slides,
   };
 }
 
-export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১০ ধাপে ১৫ স্লাইডের একটি পাঠ উপস্থাপন JSON তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
+export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১৬:৯ ওয়াইডস্ক্রিন প্রেজেন্টেশনের উপযোগী নির্ধারিত ১৬টি ধাপের (Stages) একটি পাঠ উপস্থাপন JSON (version: 2) তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
 
-১০ ধাপ ও ১৫ স্লাইডের কাঠামো:
-1. slideNumber 1, stage: "greeting" — শুভেচ্ছা ও স্বাগতম
-2. slideNumber 2, stage: "teacher_intro" — শিক্ষক পরিচিতি (teacherName, teacherTitle, schoolName)
-3. slideNumber 3, stage: "lesson_intro" — পাঠ পরিচিতি (className, subjectName, chapterName, periodLabel)
-4. slideNumber 4, stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
-5. slideNumber 5, stage: "warmup" — আবেগ সৃষ্টি / পূর্বজ্ঞান যাচাই (visuals: [{emoji, label, caption}], questions: ["..."])
-6. slideNumber 6, stage: "declaration" — পাঠ ঘোষণা (focusSymbol, body)
-7. slideNumber 7, stage: "presentation_listen" — পাঠ উপস্থাপন ও আলোচনা: ছবি দেখে শোনা (visuals)
-8. slideNumber 8, stage: "presentation_speak" — পাঠ উপস্থাপন ও আলোচনা: ছবি দেখে বলা (visuals)
-9. slideNumber 9, stage: "word_building" — নতুন শব্দ গঠন (words: [{word, parts, emoji, sentence}])
-10. slideNumber 10, stage: "letter_writing" — সঠিক প্রবাহে বর্ণ লেখার নিয়ম (traceTarget, strokeSteps: ["..."])
-11. slideNumber 11, stage: "textbook_open" — পাঠ্যবই সংযোগ (textbookPage, body)
-12. slideNumber 12, stage: "loud_reading" — প্রমিত উচ্চারণে সরব পাঠ (readingLines: ["..."])
-13. slideNumber 13, stage: "group_work" — দলীয় কাজ (groups: [{name, emoji, instruction}], targetChar, gridChars: ["..."])
-14. slideNumber 14, stage: "evaluation" — মূল্যায়ন (evaluationPrompt, evaluationOptions: [{label, correct}], traceTarget)
-15. slideNumber 15, stage: "homework" — বাড়ির কাজ ও সমাপ্তি (homework, body)
+১৬টি নির্ধারিত Stage ক্রম:
+১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম
+২. stage: "teacher_intro" — শিক্ষক পরিচিতি (teacherName, teacherTitle, schoolName)
+৩. stage: "lesson_intro" — পাঠ পরিচিতি (className, subjectName, chapterName, periodLabel)
+৪. stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
+৫. stage: "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায় (visuals, questions)
+৬. stage: "declaration" — পাঠ ঘোষণা (focusSymbol, body)
+৭. stage: "practice_question" — অনুশীলন — মূল প্রশ্ন (questions) [বাধ্যতামূলক]
+৮. stage: "practice_task" — অনুশীলন — কাজ (textbookPage, words/tasks, body) [বাধ্যতামূলক]
+৯. stage: "practice" — অনুশীলন (readingLines, traceTarget, strokeSteps) [বাধ্যতামূলক]
+১০. stage: "individual_work" — একক কাজ (questions, traceTarget, body)
+১১. stage: "pair_work" — জোড়ায় কাজ (visuals, body)
+১২. stage: "group_work" — দলীয় কাজ (groups, targetChar, gridChars)
+১৩. stage: "group_presentation" — দলীয় উপস্থাপনা (groups, body)
+১৪. stage: "evaluation" — মূল্যায়ন (evaluationPrompt, evaluationOptions: [{label, correct}], traceTarget)
+১৫. stage: "homework" — বাড়ির কাজ (homework)
+১৬. stage: "thank_you" — ধন্যবাদ ও সমাপ্তি (body)
 
-প্রতিটি স্লাইডে অবশ্যই slideNumber, stage, title এবং speechText থাকবে।`;
+প্রতিটি স্লাইডে slideNumber, stepNumber, stage, stageLabel, title, speechText এবং ঐচ্ছিক media: { images: [], video: null } থাকবে।`;
