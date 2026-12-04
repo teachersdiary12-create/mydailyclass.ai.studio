@@ -27,6 +27,7 @@ const routesToPrerender = [
   { urlPath: "/", outFile: "index.html" },
   { urlPath: "/admin", outFile: "admin/index.html" },
   { urlPath: "/admin/slides", outFile: "admin/slides/index.html" },
+  { urlPath: "/admin/icons", outFile: "admin/icons/index.html" },
   { urlPath: "/admin/tools", outFile: "admin/tools/index.html" },
   { urlPath: "/slides", outFile: "slides/index.html" },
   { urlPath: "/auth", outFile: "auth/index.html" },

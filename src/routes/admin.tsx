@@ -79,8 +79,9 @@ function AdminPage() {
         <Link to="/" className="text-primary underline">← হোম</Link>
         <h1 className="text-3xl font-extrabold">এডমিন প্যানেল</h1>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Link to="/admin/slides" className="tile p-5"><p className="text-xl font-bold">🎞️ পাঠ উপস্থাপন স্লাইড</p><p className="text-sm text-muted-foreground">পিরিয়ডের বিপরীতে ১৫ স্লাইডের কোড ইনপুট, প্রিভিউ ও সংরক্ষণ</p></Link>
+        <Link to="/admin/icons" className="tile p-5"><p className="text-xl font-bold">🎨 আইকন লাইব্রেরি</p><p className="text-sm text-muted-foreground">পাঠ ও স্লাইডের জন্য ক্যাটাগরিভিত্তিক আইকন খুঁজুন ও পাথ কপি করুন</p></Link>
         <Link to="/admin/tools" className="tile p-5"><p className="text-xl font-bold">➕ মূল্যায়ন যুক্ত করুন</p><p className="text-sm text-muted-foreground">শ্রেণি → বিষয় → অধ্যায় বেছে মূল্যায়ন কোড দিন</p></Link>
         <Link to="/teacher" className="tile p-5"><p className="text-xl font-bold">📊 ফলাফল ও মূল্যায়ন</p><p className="text-sm text-muted-foreground">শিক্ষার্থীদের ফলাফল ও নম্বর দেওয়া</p></Link>
       </div>

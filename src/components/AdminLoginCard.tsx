@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Lock, Mail, KeyRound, Eye, EyeOff, LogIn, ShieldCheck } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { DEFAULT_SUPABASE_URL, supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { useAuth } from "@/lib/auth";
 
@@ -18,7 +18,7 @@ export function isLovableHost(): boolean {
 
 export async function checkGoogleOAuthAvailable(): Promise<boolean> {
   if (isLovableHost()) return true;
-  const baseUrl = import.meta.env["VITE_SUPABASE_URL"];
+  const baseUrl = import.meta.env["VITE_SUPABASE_URL"] || DEFAULT_SUPABASE_URL;
   if (!baseUrl) return false;
   try {
     const res = await fetch(`${baseUrl}/auth/v1/authorize?provider=google`, {

@@ -20,6 +20,7 @@ import {
   type LessonSlideRecord,
 } from "@/lib/slides-db";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
+import { IconLibrary } from "@/components/IconLibrary";
 import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { chapterLabel } from "./tool.$code";
 
@@ -80,6 +81,7 @@ function SlidesAdminPage() {
   const [tab, setTab] = useState<"code" | "form">("code");
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
+  const [showIconPicker, setShowIconPicker] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; lines: string[] } | null>(null);
   const [rows, setRows] = useState<LessonSlideRecord[]>([]);
   const [busy, setBusy] = useState(false);
@@ -142,7 +144,9 @@ function SlidesAdminPage() {
   if (!user) {
     return (
       <main className="mx-auto max-w-md space-y-4 px-4 py-8">
-        <Link to="/" className="inline-block text-sm font-bold text-primary underline">← হোমে ফিরুন</Link>
+        <Link to="/" className="inline-block text-sm font-bold text-primary underline">
+          ← হোমে ফিরুন
+        </Link>
         <AdminLoginCard redirectPath="/admin/slides" />
       </main>
     );
@@ -154,10 +158,16 @@ function SlidesAdminPage() {
           <p className="text-lg font-bold">এই পাতা শুধু এডমিন/শিক্ষকের জন্য।</p>
           <p className="text-sm text-muted-foreground">বর্তমানে লগইন করা: {user.email}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={() => signOut()} className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-pop-primary">
+            <button
+              type="button"
+              onClick={() => signOut()}
+              className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground shadow-pop-primary"
+            >
               🔐 এডমিন অ্যাকাউন্ট দিয়ে লগইন করুন
             </button>
-            <Link to="/" className="rounded-full bg-muted px-4 py-2 text-sm font-bold">হোম</Link>
+            <Link to="/" className="rounded-full bg-muted px-4 py-2 text-sm font-bold">
+              হোম
+            </Link>
           </div>
         </div>
       </main>
@@ -544,11 +554,20 @@ function SlidesAdminPage() {
                           }
                         />
                       </label>
-                      <label className="space-y-1 text-xs font-bold">
-                        <span>ছবির লিংক (ঐচ্ছিক Image URL)</span>
+                      <div className="space-y-1 text-xs font-bold">
+                        <div className="flex items-center justify-between gap-2">
+                          <span>ছবির লিংক (ঐচ্ছিক Image URL / আইকন পাথ)</span>
+                          <button
+                            type="button"
+                            onClick={() => setShowIconPicker((v) => !v)}
+                            className="rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-bold text-accent-foreground"
+                          >
+                            {showIconPicker ? "আইকন বাছাই বন্ধ করুন" : "🎨 আইকন বাছাই করুন"}
+                          </button>
+                        </div>
                         <input
                           className={inp}
-                          placeholder="https://..."
+                          placeholder="/allicon/... বা https://..."
                           value={activeSlide.imageUrl ?? ""}
                           onChange={(e) =>
                             updateSlideInDeck(activeSlideIdx, {
@@ -556,8 +575,20 @@ function SlidesAdminPage() {
                             })
                           }
                         />
-                      </label>
+                      </div>
                     </div>
+
+                    {showIconPicker && (
+                      <div className="rounded-2xl border-2 border-primary/30 bg-background p-3">
+                        <IconLibrary
+                          compact
+                          onSelectIcon={(icon) => {
+                            updateSlideInDeck(activeSlideIdx, { imageUrl: icon.imagePath });
+                            setShowIconPicker(false);
+                          }}
+                        />
+                      </div>
+                    )}
 
                     <label className="block space-y-1 text-xs font-bold">
                       <span>মূল বিবরণ / বার্তা (Body)</span>

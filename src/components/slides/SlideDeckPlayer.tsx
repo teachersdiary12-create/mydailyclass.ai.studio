@@ -8,6 +8,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { Speak } from "@/components/play/ui";
+import { IconImage } from "@/components/IconImage";
 import { speak } from "@/lib/speech";
 import { toBn } from "@/lib/assessment-data";
 import type { LessonSlideDeck, SlideItem } from "@/lib/slide-schema";
@@ -234,10 +235,10 @@ function SlideBody({ slide }: { slide: SlideItem }) {
       {/* Optional image */}
       {slide.imageUrl && (
         <div className="overflow-hidden rounded-2xl border-2 border-border bg-muted/30">
-          <img
-            src={slide.imageUrl}
+          <IconImage
+            imagePath={slide.imageUrl}
             alt={slide.title}
-            className="mx-auto max-h-64 w-full object-contain"
+            className="mx-auto max-h-64 w-full"
           />
         </div>
       )}
@@ -346,10 +347,10 @@ function SlideBody({ slide }: { slide: SlideItem }) {
                 }`}
               >
                 {v.imageUrl ? (
-                  <img
-                    src={v.imageUrl}
+                  <IconImage
+                    imagePath={v.imageUrl}
                     alt={v.label}
-                    className="h-24 w-24 rounded-xl object-contain"
+                    className="h-24 w-24 rounded-xl"
                   />
                 ) : (
                   <span className="text-5xl">{v.emoji}</span>
