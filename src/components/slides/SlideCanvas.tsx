@@ -11,13 +11,17 @@ export type SlideCanvasProps = {
 
 function resolveOverlayClass(opacity?: number): string {
   const val = opacity ?? 0.82;
-  if (val <= 0.3) return "bg-card/25";
+  if (val <= 0.05) return "bg-transparent";
+  if (val <= 0.2) return "bg-card/15";
+  if (val <= 0.35) return "bg-card/30";
   if (val <= 0.55) return "bg-card/50";
   if (val <= 0.68) return "bg-card/65";
   if (val <= 0.76) return "bg-card/75";
   if (val <= 0.83) return "bg-card/80";
-  if (val <= 0.89) return "bg-card/85";
-  return "bg-card/90";
+  if (val <= 0.88) return "bg-card/85";
+  if (val <= 0.93) return "bg-card/90";
+  if (val <= 0.98) return "bg-card/95";
+  return "bg-card";
 }
 
 export function SlideCanvas({

@@ -31,4 +31,11 @@ describe("github-assets.server API guardrails", () => {
     );
     expect(deleteRes?.status).toBe(401);
   });
+
+  it("blocks path traversal on /uploads/lessons/ asset reads", async () => {
+    const res = await handleSlideAssetApi(
+      new Request("http://localhost:3000/uploads/lessons/../../package.json", { method: "GET" }),
+    );
+    expect(res).toBeNull();
+  });
 });

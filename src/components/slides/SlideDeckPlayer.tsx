@@ -16,6 +16,7 @@ import { SlideCanvas } from "@/components/slides/SlideCanvas";
 import { SlideImageGallery, SlideVideoEmbed } from "@/components/slides/SlideMediaRenderer";
 import { toBn } from "@/lib/assessment-data";
 import {
+  DEFAULT_DECLARATION_TEXTBOX_STYLE,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
@@ -23,6 +24,7 @@ import {
   type SlideBackground,
   type SlideItem,
   type SlideMediaImage,
+  type SlideTextBoxStyle,
 } from "@/lib/slide-schema";
 import { speak } from "@/lib/speech";
 
@@ -227,6 +229,41 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
   );
 }
 
+function StyledTextBox({ text, box }: { text: string; box: SlideTextBoxStyle }) {
+  const bg = box.backgroundColor || "#fef3c7";
+  const fg = box.textColor || "#78350f";
+  const border = box.borderColor || "#f59e0b";
+  const fontSize = box.fontSize ?? 30;
+  const widthPercent = box.widthPercent ?? 100;
+  const paddingPx = box.paddingPx ?? 26;
+  const textAlign = box.textAlign ?? "center";
+  const fontWeight = box.fontWeight === "normal" ? 500 : box.fontWeight === "bold" ? 700 : 800;
+
+  return (
+    <div className="flex w-full justify-center">
+      <button
+        type="button"
+        onClick={() => speak(text)}
+        title="শুনতে চাপ দিন"
+        className="rounded-3xl border-3 shadow-pop transition hover:scale-[1.01]"
+        style={{
+          backgroundColor: bg,
+          color: fg,
+          borderColor: border,
+          fontSize: `${fontSize}px`,
+          lineHeight: 1.45,
+          width: `${widthPercent}%`,
+          padding: `${paddingPx}px`,
+          textAlign,
+          fontWeight,
+        }}
+      >
+        {text}
+      </button>
+    </div>
+  );
+}
+
 function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck }) {
   const [activeCard, setActiveCard] = useState<number | null>(null);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
@@ -329,6 +366,111 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             </div>
           )}
 
+          {/* Combined Intro (Left: Teacher Intro, Right: Lesson Intro) */}
+          {slide.stage === "intro" && (
+            <div className="grid items-stretch gap-4 md:grid-cols-2">
+              {/* Left Column: Teacher Intro */}
+              <div className="flex flex-col justify-between space-y-3 rounded-2xl border-2 border-sky/50 bg-sky/15 p-4 shadow-sm">
+                <div className="flex items-center gap-3 border-b border-border/60 pb-2.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card p-1 shadow-sm">
+                    <IconImage
+                      imagePath="/allicon/people_icons/teacher.webp"
+                      alt="শিক্ষক পরিচিতি"
+                      fallbackLabel="👩‍🏫"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold text-muted-foreground">বাম অংশ</p>
+                    <h3 className="font-display text-lg font-extrabold text-primary">
+                      👩‍🏫 শিক্ষক পরিচিতি
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="my-auto space-y-1.5">
+                  {teacherName && (
+                    <p className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+                      {teacherName}
+                    </p>
+                  )}
+                  {teacherTitle && (
+                    <p className="text-sm font-bold text-primary sm:text-base">{teacherTitle}</p>
+                  )}
+                  {schoolName && (
+                    <p className="text-sm font-semibold text-muted-foreground">🏫 {schoolName}</p>
+                  )}
+                  {(slide.teacherBio || slide.body) && (
+                    <p className="rounded-xl bg-card/85 p-2.5 text-xs font-medium leading-relaxed sm:text-sm">
+                      {slide.teacherBio || slide.body}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Column: Lesson Intro */}
+              <div className="flex flex-col justify-between space-y-3 rounded-2xl border-2 border-primary/40 bg-primary/10 p-4 shadow-sm">
+                <div className="flex items-center gap-3 border-b border-border/60 pb-2.5">
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card p-1 shadow-sm">
+                    <IconImage
+                      imagePath="/allicon/slidetitle_icons/icon-lesson-introduction.webp"
+                      alt="পাঠ পরিচিতি"
+                      fallbackLabel="📚"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold text-muted-foreground">ডান অংশ</p>
+                    <h3 className="font-display text-lg font-extrabold text-primary">
+                      📚 পাঠ পরিচিতি
+                    </h3>
+                  </div>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {clsName && (
+                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
+                      <p className="text-[11px] font-semibold text-muted-foreground">শ্রেণি</p>
+                      <p className="font-display text-sm font-bold sm:text-base">{clsName} শ্রেণি</p>
+                    </div>
+                  )}
+                  {subjName && (
+                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
+                      <p className="text-[11px] font-semibold text-muted-foreground">বিষয়</p>
+                      <p className="font-display text-sm font-bold sm:text-base">{subjName}</p>
+                    </div>
+                  )}
+                  {chapName && (
+                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2 sm:col-span-2">
+                      <p className="text-[11px] font-semibold text-muted-foreground">অধ্যায় / পাঠ</p>
+                      <p className="font-display text-sm font-bold sm:text-base">{chapName}</p>
+                    </div>
+                  )}
+                  {perLabel && (
+                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
+                      <p className="text-[11px] font-semibold text-muted-foreground">পিরিয়ড</p>
+                      <p className="font-display text-sm font-bold sm:text-base">{perLabel}</p>
+                    </div>
+                  )}
+                  {slide.textbookPage && (
+                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
+                      <p className="text-[11px] font-semibold text-muted-foreground">পাঠ্যবই</p>
+                      <p className="font-display text-sm font-bold sm:text-base">
+                        📖 {slide.textbookPage}
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {(slide.lessonSummary || slide.subtitle) && (
+                  <p className="rounded-xl bg-card/85 p-2.5 text-xs font-medium leading-relaxed sm:text-sm">
+                    {slide.lessonSummary || slide.subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Teacher Intro */}
           {slide.stage === "teacher_intro" && (
             <div className="grid gap-4 sm:grid-cols-[auto_1fr] items-center rounded-2xl border-2 border-border bg-sky/25 p-5">
@@ -406,7 +548,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             </ul>
           )}
 
-          {/* Declaration Focus Symbol */}
+          {/* Declaration Focus Symbol & Adjustable Colored Text Box */}
           {slide.focusSymbol && (
             <button
               type="button"
@@ -419,6 +561,19 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
               <span className="text-xs font-bold text-muted-foreground">শুনতে চাপ দাও 🔊</span>
             </button>
           )}
+
+          {slide.body &&
+            (slide.stage === "declaration" || Boolean(slide.textBoxStyle)) &&
+            slide.stage !== "greeting" &&
+            slide.stage !== "thank_you" &&
+            slide.stage !== "intro" &&
+            slide.stage !== "teacher_intro" &&
+            slide.stage !== "lesson_intro" && (
+              <StyledTextBox
+                text={slide.body}
+                box={slide.textBoxStyle ?? DEFAULT_DECLARATION_TEXTBOX_STYLE}
+              />
+            )}
 
           {/* Visual Cards (Warmup / Pair Work / Presentation) */}
           {slide.visuals && slide.visuals.length > 0 && (
@@ -462,7 +617,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
           )}
 
           {/* Textbook Page Callout */}
-          {slide.textbookPage && (
+          {slide.textbookPage && slide.stage !== "intro" && slide.stage !== "lesson_intro" && (
             <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-secondary/50 bg-secondary/10 p-4 text-center">
               <span className="text-4xl">📖</span>
               <p className="rounded-full bg-secondary px-4 py-1.5 font-display text-lg font-extrabold text-secondary-foreground shadow-pop sm:text-xl">
@@ -657,8 +812,11 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
           {slide.body &&
             slide.stage !== "greeting" &&
             slide.stage !== "thank_you" &&
+            slide.stage !== "intro" &&
             slide.stage !== "teacher_intro" &&
-            slide.stage !== "lesson_intro" && (
+            slide.stage !== "lesson_intro" &&
+            slide.stage !== "declaration" &&
+            !slide.textBoxStyle && (
               <p className="rounded-xl bg-muted/50 p-3 text-sm font-medium leading-relaxed sm:text-base">
                 {slide.body}
               </p>

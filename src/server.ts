@@ -48,7 +48,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
-      if (url.pathname.startsWith("/api/slides/")) {
+      if (url.pathname.startsWith("/api/slides/") || url.pathname.startsWith("/uploads/lessons/")) {
         const { handleSlideAssetApi } = await import("./lib/github-assets.server");
         const apiResponse = await handleSlideAssetApi(request);
         if (apiResponse) return apiResponse;

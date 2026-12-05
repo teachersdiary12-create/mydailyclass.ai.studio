@@ -274,6 +274,35 @@ async function isImageReferencedElsewhere(params: {
 
 export async function handleSlideAssetApi(request: Request): Promise<Response | null> {
   const reqUrl = new URL(request.url);
+
+  // Serve locally stored lesson uploads cleanly even in production node-server builds
+  if (reqUrl.pathname.startsWith("/uploads/lessons/") && request.method === "GET") {
+    const diskPath = resolvePublicUploadPath(reqUrl.pathname);
+    if (!diskPath || !fs.existsSync(diskPath)) return null;
+    try {
+      const buf = fs.readFileSync(diskPath);
+      const ext = path.extname(diskPath).toLowerCase();
+      const mime =
+        ext === ".png"
+          ? "image/png"
+          : ext === ".webp"
+            ? "image/webp"
+            : ext === ".jpg" || ext === ".jpeg"
+              ? "image/jpeg"
+              : "application/octet-stream";
+      return new Response(new Uint8Array(buf), {
+        status: 200,
+        headers: {
+          "content-type": mime,
+          "cache-control": "public, max-age=31536000, immutable",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    } catch {
+      return null;
+    }
+  }
+
   if (!reqUrl.pathname.startsWith("/api/slides/")) return null;
 
   const gh = getGithubConfig();
@@ -283,6 +312,8 @@ export async function handleSlideAssetApi(request: Request): Promise<Response | 
     if (!auth.ok) return auth.response;
     return jsonResponse({
       ok: true,
+      uploadReady: true,
+      storageMode: gh.token ? "github" : "database",
       githubConfigured: Boolean(gh.token),
       owner: gh.owner,
       repo: gh.repo,
@@ -296,18 +327,6 @@ export async function handleSlideAssetApi(request: Request): Promise<Response | 
   if (reqUrl.pathname === "/api/slides/upload-image" && request.method === "POST") {
     const auth = await verifyAdminOrStaff(request);
     if (!auth.ok) return auth.response;
-
-    if (!gh.token) {
-      return jsonResponse(
-        {
-          ok: false,
-          missingEnv: ["GITHUB_TOKEN"],
-          error:
-            "সার্ভারে GITHUB_TOKEN সেট করা নেই। নিরাপদ GitHub Commit-এর জন্য Server Environment Secret-এ GITHUB_TOKEN যোগ করুন।",
-        },
-        503,
-      );
-    }
 
     let body: Record<string, unknown>;
     try {
@@ -377,41 +396,57 @@ export async function handleSlideAssetApi(request: Request): Promise<Response | 
     const repoPath = `public/uploads/lessons/${classDir}/${lessonDir}/${finalFileName}`;
     const publicSrc = `/uploads/lessons/${classDir}/${lessonDir}/${finalFileName}`;
 
-    const commitRes = await commitFileToGithub({
-      token: gh.token,
-      owner: gh.owner,
-      repo: gh.repo,
-      branch: gh.branch,
-      repoPath,
-      contentBase64: buffer.toString("base64"),
-      message: `Upload slide asset ${finalFileName} for ${classDir}/${lessonDir}`,
-    });
+    // Mode 1: Commit directly to GitHub when GITHUB_TOKEN is configured
+    if (gh.token) {
+      const commitRes = await commitFileToGithub({
+        token: gh.token,
+        owner: gh.owner,
+        repo: gh.repo,
+        branch: gh.branch,
+        repoPath,
+        contentBase64: buffer.toString("base64"),
+        message: `Upload slide asset ${finalFileName} for ${classDir}/${lessonDir}`,
+      });
 
-    if (!commitRes.ok) {
-      return jsonResponse(
-        { ok: false, error: commitRes.error },
-        commitRes.status >= 400 ? commitRes.status : 502,
-      );
-    }
-
-    // Also cache locally inside public/uploads/lessons/ so preview loads immediately in dev/running server
-    const diskPath = resolvePublicUploadPath(publicSrc);
-    if (diskPath) {
-      try {
-        fs.mkdirSync(path.dirname(diskPath), { recursive: true });
-        fs.writeFileSync(diskPath, buffer);
-      } catch {
-        // Non-fatal if running on read-only serverless container; GitHub raw/next build still has it
+      if (!commitRes.ok) {
+        return jsonResponse(
+          { ok: false, error: commitRes.error },
+          commitRes.status >= 400 ? commitRes.status : 502,
+        );
       }
+
+      const diskPath = resolvePublicUploadPath(publicSrc);
+      if (diskPath) {
+        try {
+          fs.mkdirSync(path.dirname(diskPath), { recursive: true });
+          fs.writeFileSync(diskPath, buffer);
+        } catch {
+          // Non-fatal on read-only container
+        }
+      }
+
+      return jsonResponse({
+        ok: true,
+        storageMode: "github",
+        src: publicSrc,
+        repoPath,
+        sha: commitRes.sha,
+        commitSha: commitRes.commitSha,
+        branch: gh.branch,
+        sizeBytes: buffer.length,
+      });
     }
+
+    // Mode 2: Instant persistent database-ready image URI when GITHUB_TOKEN is not set
+    const canonicalMime =
+      detectedExt === "png" ? "image/png" : detectedExt === "webp" ? "image/webp" : "image/jpeg";
+    const dataUri = `data:${canonicalMime};base64,${buffer.toString("base64")}`;
 
     return jsonResponse({
       ok: true,
-      src: publicSrc,
-      repoPath,
-      sha: commitRes.sha,
-      commitSha: commitRes.commitSha,
-      branch: gh.branch,
+      storageMode: "database",
+      src: dataUri,
+      fileName: finalFileName,
       sizeBytes: buffer.length,
     });
   }

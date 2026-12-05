@@ -3,6 +3,7 @@ import {
   createSampleDeck,
   getDefaultStageBackground,
   getDefaultStageIcon,
+  mergeIntroSlides,
   migrateDeckToV2,
   SLIDE_STAGES_16,
   validateDeckStages,
@@ -10,7 +11,7 @@ import {
 } from "./slide-schema";
 
 describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
-  it("creates a valid v2 16-slide pedagogical deck covering all 16 stages", () => {
+  it("creates a valid v2 pedagogical deck covering all 16 stages with combined intro slide", () => {
     const deck = createSampleDeck({
       className: "প্রথম",
       subjectName: "আমার বাংলা বই",
@@ -23,16 +24,21 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
 
     expect(deck.version).toBe(2);
     expect(deck.presentationSettings?.aspectRatio).toBe("16:9");
-    expect(deck.slides).toHaveLength(16);
+    expect(deck.slides).toHaveLength(15);
     expect(deck.slides[0]?.stage).toBe("greeting");
+    expect(deck.slides[1]?.stage).toBe("intro");
     expect(deck.slides[1]?.teacherName).toBe("রহিমা খাতুন");
-    expect(deck.slides[15]?.stage).toBe("thank_you");
+    expect(deck.slides[1]?.className).toBe("প্রথম");
+    expect(deck.slides[1]?.teacherBio).toBeTruthy();
+    expect(deck.slides[1]?.lessonSummary).toBeTruthy();
+    expect(deck.slides[14]?.slideNumber).toBe(15);
+    expect(deck.slides[14]?.stage).toBe("thank_you");
 
     const res = validateSlideDeck(JSON.stringify(deck));
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.deck.slides).toHaveLength(16);
-      expect(res.deck.slides[8]?.traceTarget).toBe("ক");
+      expect(res.deck.slides).toHaveLength(15);
+      expect(res.deck.slides[7]?.traceTarget).toBe("ক");
       const cov = validateDeckStages(res.deck);
       expect(cov.missingStages).toHaveLength(0);
       expect(cov.missingMandatory).toHaveLength(0);
@@ -117,7 +123,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
 
     const migrated = migrateDeckToV2(res.deck);
     expect(migrated.version).toBe(2);
-    expect(migrated.slides.length).toBeGreaterThanOrEqual(SLIDE_STAGES_16.length);
+    expect(migrated.slides.length).toBeGreaterThanOrEqual(SLIDE_STAGES_16.length - 1);
 
     const cov = validateDeckStages(migrated);
     expect(cov.missingStages).toHaveLength(0);
@@ -146,6 +152,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     const emptySlides = validateSlideDeck(JSON.stringify({ title: "টেস্ট", slides: [] }));
     expect(emptySlides.ok).toBe(false);
   });
+
   it("assigns repository stage icons and rule-based slide backgrounds by stage and subject", () => {
     const deck = createSampleDeck({ subjectName: "আমার বাংলা বই" });
     expect(deck.slides[0]?.stageIcon).toBe(getDefaultStageIcon("greeting"));
@@ -153,7 +160,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     expect(deck.slides[1]?.background?.src).toBe(
       "/allicon/Bengali Teacher Profile and Lesson Banner.png",
     );
-    expect(deck.slides[15]?.background?.src).toBe("/allicon/thanks_math.png");
+    expect(deck.slides[14]?.background?.src).toBe("/allicon/thanks_math.png");
 
     expect(getDefaultStageBackground("teacher_intro", "প্রাথমিক গণিত").src).toBe(
       "/allicon/profile and Lesson Introduction.png",
@@ -165,10 +172,106 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     const revalidated = validateSlideDeck(JSON.stringify(deck));
     expect(revalidated.ok).toBe(true);
     if (revalidated.ok) {
-      expect(revalidated.deck.slides[3]?.stageIcon).toBe(
+      expect(revalidated.deck.slides[2]?.stageIcon).toBe(
         "/allicon/slidetitle_icons/icon-learning_outcome.webp",
       );
-      expect(revalidated.deck.slides[15]?.background?.src).toBe("/allicon/thanks_math.png");
+      expect(revalidated.deck.slides[14]?.background?.src).toBe("/allicon/thanks_math.png");
+    }
+  });
+
+  it("merges separate teacher_intro and lesson_intro slides into one combined intro slide", () => {
+    const base = createSampleDeck();
+    const separateDeck = {
+      ...base,
+      slides: [
+        base.slides[0]!,
+        {
+          slideNumber: 2,
+          stepNumber: 2,
+          stage: "teacher_intro" as const,
+          stageLabel: "শিক্ষক পরিচিতি",
+          title: "শিক্ষক পরিচিতি",
+          teacherName: "আব্দুল করিম",
+          teacherTitle: "প্রধান শিক্ষক",
+          schoolName: "শাপলা প্রাথমিক বিদ্যালয়",
+          body: "দশ বছরের অভিজ্ঞতাসম্পন্ন শিক্ষক।",
+        },
+        {
+          slideNumber: 3,
+          stepNumber: 3,
+          stage: "lesson_intro" as const,
+          stageLabel: "পাঠ পরিচিতি",
+          title: "পাঠ পরিচিতি",
+          className: "দ্বিতীয়",
+          subjectName: "প্রাথমিক গণিত",
+          chapterName: "যোগ ও বিয়োগ",
+          periodLabel: "পিরিয়ড ২",
+          textbookPage: "১৫ পৃষ্ঠা",
+          body: "দুই অঙ্কের যোগ শিখব।",
+        },
+        ...base.slides.slice(2),
+      ],
+    };
+
+    const merged = mergeIntroSlides(separateDeck);
+    expect(merged.slides.some((s) => s.stage === "teacher_intro")).toBe(false);
+    expect(merged.slides.some((s) => s.stage === "lesson_intro")).toBe(false);
+    const intro = merged.slides[1];
+    expect(intro?.stage).toBe("intro");
+    expect(intro?.teacherName).toBe("আব্দুল করিম");
+    expect(intro?.teacherBio).toBe("দশ বছরের অভিজ্ঞতাসম্পন্ন শিক্ষক।");
+    expect(intro?.subjectName).toBe("প্রাথমিক গণিত");
+    expect(intro?.textbookPage).toBe("১৫ পৃষ্ঠা");
+    expect(intro?.lessonSummary).toBe("দুই অঙ্কের যোগ শিখব।");
+    expect(validateDeckStages(merged).missingStages).toHaveLength(0);
+  });
+
+  it("applies default colored textBoxStyle and adapts declaration text for non-letter topics", () => {
+    const mathDeck = createSampleDeck({
+      className: "প্রথম",
+      subjectName: "প্রাথমিক গণিত",
+      chapterName: "তুলনা করি",
+      periodLabel: "পিরিয়ড ১",
+      periodTitle: "কম-বেশি তুলনা",
+    });
+
+    const declaration = mathDeck.slides.find((s) => s.stage === "declaration");
+    expect(declaration?.focusSymbol).toBeUndefined();
+    expect(declaration?.body).toContain("কম-বেশি তুলনা");
+    expect(declaration?.body).not.toContain("‘ক’ বর্ণ");
+    expect(declaration?.textBoxStyle?.backgroundColor).toBe("#fef3c7");
+    expect(declaration?.textBoxStyle?.fontSize).toBe(30);
+
+    const customDeck = {
+      ...mathDeck,
+      slides: mathDeck.slides.map((s) =>
+        s.stage === "declaration"
+          ? {
+              ...s,
+              textBoxStyle: {
+                backgroundColor: "#0f766e",
+                textColor: "#ffffff",
+                borderColor: "javascript:alert(1)",
+                fontSize: 99,
+                widthPercent: 20,
+                paddingPx: 40,
+                textAlign: "left" as const,
+                fontWeight: "bold" as const,
+              },
+            }
+          : s,
+      ),
+    };
+
+    const res = validateSlideDeck(JSON.stringify(customDeck));
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const dec = res.deck.slides.find((s) => s.stage === "declaration");
+      expect(dec?.textBoxStyle?.backgroundColor).toBe("#0f766e");
+      expect(dec?.textBoxStyle?.borderColor).toBeUndefined();
+      expect(dec?.textBoxStyle?.fontSize).toBe(72);
+      expect(dec?.textBoxStyle?.widthPercent).toBe(40);
+      expect(dec?.textBoxStyle?.paddingPx).toBe(40);
     }
   });
 });

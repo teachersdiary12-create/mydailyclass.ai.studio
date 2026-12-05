@@ -26,20 +26,26 @@ import { CURRICULUM } from "@/lib/curriculum";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
   createSampleDeck,
+  DEFAULT_DECLARATION_TEXTBOX_STYLE,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
+  mergeIntroSlides,
   migrateDeckToV2,
   renumberSlides,
   SLIDE_AI_PROMPT,
+  SLIDE_STAGE_OPTIONS,
   SLIDE_STAGES_16,
+  SLIDE_TEXTBOX_COLOR_PRESETS,
   sortSlidesByStageOrder,
   validateDeckStages,
   validateSlideDeck,
+  type CombinedIntroStageId,
   type LessonSlideDeck,
   type SlideItem,
   type SlideStage16Id,
   type SlideStageId,
+  type SlideTextBoxStyle,
 } from "@/lib/slide-schema";
 import {
   deleteSlideRow,
@@ -116,7 +122,9 @@ function SlidesAdminPage() {
     "basic" | "content" | "activity" | "images" | "video" | "background"
   >("basic");
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
-  const [newStageToAdd, setNewStageToAdd] = useState<SlideStage16Id>("practice");
+  const [newStageToAdd, setNewStageToAdd] = useState<SlideStage16Id | CombinedIntroStageId>(
+    "practice",
+  );
   const [showPreview, setShowPreview] = useState(false);
   const [showIconPicker, setShowIconPicker] = useState(false);
   const [overflowMsg, setOverflowMsg] = useState<string | null>(null);
@@ -411,7 +419,7 @@ function SlidesAdminPage() {
     updateDeck({ ...previewDeck, slides: nextSlides });
   };
 
-  const addSlideForStage = (stageId: SlideStage16Id) => {
+  const addSlideForStage = (stageId: SlideStage16Id | CombinedIntroStageId) => {
     const baseDeck: LessonSlideDeck =
       previewDeck ??
       createSampleDeck({
@@ -425,6 +433,19 @@ function SlidesAdminPage() {
       });
 
     const preset = getStagePreset(stageId);
+    const introSeed: Partial<SlideItem> =
+      stageId === "intro"
+        ? {
+            teacherName: baseDeck.lessonMetadata?.teacherName || teacherFullName || "শ্রেণি শিক্ষক",
+            teacherTitle: baseDeck.lessonMetadata?.teacherTitle || "সহকারী শিক্ষক",
+            schoolName: baseDeck.lessonMetadata?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়",
+            className: baseDeck.className || cls?.name,
+            subjectName: baseDeck.subjectName || subj?.name,
+            chapterName: baseDeck.chapterName || chapterName,
+            periodLabel: baseDeck.periodLabel || currentPeriod?.label,
+            textbookPage: currentPeriod?.tb || undefined,
+          }
+        : {};
     const newSlide: SlideItem = {
       slideNumber: baseDeck.slides.length + 1,
       stepNumber: preset.stepNumber,
@@ -434,15 +455,38 @@ function SlidesAdminPage() {
       stageIcon: getDefaultStageIcon(preset.stage),
       title: preset.defaultTitle,
       body: "",
+      ...(stageId === "declaration"
+        ? { textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE } }
+        : {}),
       speechText: preset.defaultTitle,
       background: getDefaultStageBackground(preset.stage, subj?.name),
       media: { images: [], video: null },
+      ...introSeed,
     };
 
     const nextSlides = renumberSlides([...baseDeck.slides, newSlide]);
     updateDeck({ ...baseDeck, slides: nextSlides });
     setActiveSlideIdx(nextSlides.length - 1);
+    if (stageId === "intro") setSlideSubTab("content");
     setMsg({ ok: true, lines: [`নতুন স্লাইড (${preset.stageLabel}) যুক্ত হয়েছে।`] });
+  };
+
+  const hasSeparateIntro = Boolean(
+    previewDeck?.slides.some((sl) => sl.stage === "teacher_intro" || sl.stage === "lesson_intro"),
+  );
+
+  const combineIntroToOneSlide = () => {
+    if (!previewDeck) return;
+    recordHistorySnapshot("পরিচিতি একত্র করার আগে", text);
+    const merged = mergeIntroSlides(previewDeck);
+    updateDeck(merged);
+    const introIdx = merged.slides.findIndex((sl) => sl.stage === "intro");
+    if (introIdx >= 0) setActiveSlideIdx(introIdx);
+    setSlideSubTab("content");
+    setMsg({
+      ok: true,
+      lines: ["শিক্ষক পরিচিতি ও পাঠ পরিচিতি একক স্লাইডে (বাম ও ডান পাশে) একত্র করা হয়েছে ✓"],
+    });
   };
 
   const duplicateSlide = (idx: number) => {
@@ -718,6 +762,15 @@ function SlidesAdminPage() {
               ↕️ ১৬ ধাপের ক্রমে সাজান
             </button>
           )}
+          {hasSeparateIntro && (
+            <button
+              type="button"
+              onClick={combineIntroToOneSlide}
+              className="rounded-full bg-sky px-4 py-2 text-xs font-bold text-sky-foreground shadow-pop sm:text-sm"
+            >
+              🪪 শিক্ষক + পাঠ পরিচিতি এক স্লাইডে করুন
+            </button>
+          )}
           <button
             type="button"
             onClick={copyPrompt}
@@ -762,7 +815,10 @@ function SlidesAdminPage() {
                     onClick={() => {
                       if (present) {
                         const firstIdx = previewDeck.slides.findIndex(
-                          (sl) => sl.stage === st.stage,
+                          (sl) =>
+                            sl.stage === st.stage ||
+                            ((st.stage === "teacher_intro" || st.stage === "lesson_intro") &&
+                              sl.stage === "intro"),
                         );
                         if (firstIdx >= 0) {
                           setActiveSlideIdx(firstIdx);
@@ -848,10 +904,12 @@ function SlidesAdminPage() {
                     <select
                       aria-label="নতুন স্লাইডের ধাপ"
                       value={newStageToAdd}
-                      onChange={(e) => setNewStageToAdd(e.target.value as SlideStage16Id)}
+                      onChange={(e) =>
+                        setNewStageToAdd(e.target.value as SlideStage16Id | CombinedIntroStageId)
+                      }
                       className="rounded-full border border-border bg-background px-3 py-1 text-xs font-bold"
                     >
-                      {SLIDE_STAGES_16.map((st) => (
+                      {SLIDE_STAGE_OPTIONS.map((st) => (
                         <option key={st.stage} value={st.stage}>
                           {toBn(st.stepNumber)}. {st.stageLabel}
                         </option>
@@ -991,12 +1049,14 @@ function SlidesAdminPage() {
                                 });
                               }}
                             >
-                              {SLIDE_STAGES_16.map((st) => (
+                              {SLIDE_STAGE_OPTIONS.map((st) => (
                                 <option key={st.stage} value={st.stage}>
                                   {toBn(st.stepNumber)}. {st.stageLabel}
                                 </option>
                               ))}
-                              {!SLIDE_STAGES_16.some((st) => st.stage === activeSlide.stage) && (
+                              {!SLIDE_STAGE_OPTIONS.some(
+                                (st) => st.stage === activeSlide.stage,
+                              ) && (
                                 <option value={activeSlide.stage}>
                                   পুরোনো ধাপ: {activeSlide.stageLabel}
                                 </option>
@@ -1073,12 +1133,187 @@ function SlidesAdminPage() {
                             />
                           </div>
                         )}
+
+                        {activeSlide.stage === "intro" && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs">
+                            <span className="font-bold">
+                              🪪 বাম পাশে শিক্ষক পরিচিতি ও ডান পাশে পাঠ পরিচিতি লিখতে পরের ট্যাবে যান।
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSlideSubTab("content")}
+                              className="rounded-full bg-primary px-3 py-1 font-bold text-primary-foreground"
+                            >
+                              বাম-ডান পরিচিতি লিখুন →
+                            </button>
+                          </div>
+                        )}
+                        {activeSlide.stage === "declaration" && (
+                          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/50 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+                            <span className="font-bold">
+                              📢 পাঠ ঘোষণার বড় ফন্ট, কালার ব্যাকগ্রাউন্ড ও অ্যাডজাস্টেবল বক্স পরের ট্যাবে
+                              সাজান।
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSlideSubTab("content")}
+                              className="rounded-full bg-amber-600 px-3 py-1 font-bold text-white"
+                            >
+                              বড় রঙিন বক্স সাজান →
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
 
                     {/* Sub-Tab 2: Body, Speech & Intro Metadata */}
                     {slideSubTab === "content" && (
                       <div className="space-y-3">
+                        {activeSlide.stage === "intro" && (
+                          <div className="grid gap-4 md:grid-cols-2">
+                            {/* Left Column: Teacher Intro */}
+                            <div className="space-y-2.5 rounded-2xl border-2 border-sky/50 bg-sky/10 p-3.5">
+                              <p className="font-display text-sm font-extrabold text-primary">
+                                👩‍🏫 বাম পাশে — শিক্ষক পরিচিতি
+                              </p>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>শিক্ষকের নাম</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.teacherName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>পদবি</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.teacherTitle ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherTitle: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>বিদ্যালয়ের নাম</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.schoolName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      schoolName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>শিক্ষক পরিচিতি / সংক্ষিপ্ত বার্তা</span>
+                                <textarea
+                                  rows={2}
+                                  className={inp}
+                                  value={activeSlide.teacherBio ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherBio: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                            </div>
+
+                            {/* Right Column: Lesson Intro */}
+                            <div className="space-y-2.5 rounded-2xl border-2 border-primary/40 bg-primary/5 p-3.5">
+                              <p className="font-display text-sm font-extrabold text-primary">
+                                📚 ডান পাশে — পাঠ পরিচিতি
+                              </p>
+                              <div className="grid gap-2.5 sm:grid-cols-2">
+                                <label className="space-y-1 text-xs font-bold">
+                                  <span>শ্রেণি</span>
+                                  <input
+                                    className={inp}
+                                    value={activeSlide.className ?? ""}
+                                    onChange={(e) =>
+                                      updateSlideInDeck(safeSlideIdx, {
+                                        className: e.target.value || undefined,
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <label className="space-y-1 text-xs font-bold">
+                                  <span>বিষয়</span>
+                                  <input
+                                    className={inp}
+                                    value={activeSlide.subjectName ?? ""}
+                                    onChange={(e) =>
+                                      updateSlideInDeck(safeSlideIdx, {
+                                        subjectName: e.target.value || undefined,
+                                      })
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>অধ্যায় / পাঠ</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.chapterName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      chapterName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <div className="grid gap-2.5 sm:grid-cols-2">
+                                <label className="space-y-1 text-xs font-bold">
+                                  <span>পিরিয়ড</span>
+                                  <input
+                                    className={inp}
+                                    value={activeSlide.periodLabel ?? ""}
+                                    onChange={(e) =>
+                                      updateSlideInDeck(safeSlideIdx, {
+                                        periodLabel: e.target.value || undefined,
+                                      })
+                                    }
+                                  />
+                                </label>
+                                <label className="space-y-1 text-xs font-bold">
+                                  <span>পাঠ্যবই পৃষ্ঠা</span>
+                                  <input
+                                    className={inp}
+                                    placeholder="যেমন: ২৬ পৃষ্ঠা"
+                                    value={activeSlide.textbookPage ?? ""}
+                                    onChange={(e) =>
+                                      updateSlideInDeck(safeSlideIdx, {
+                                        textbookPage: e.target.value || undefined,
+                                      })
+                                    }
+                                  />
+                                </label>
+                              </div>
+                              <label className="block space-y-1 text-xs font-bold">
+                                <span>পাঠের সারসংক্ষেপ</span>
+                                <textarea
+                                  rows={2}
+                                  className={inp}
+                                  value={activeSlide.lessonSummary ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      lessonSummary: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        )}
+
                         <label className="block space-y-1 text-xs font-bold">
                           <span>মূল বিবরণ / বার্তা (Body)</span>
                           <textarea
@@ -1092,6 +1327,269 @@ function SlidesAdminPage() {
                             }
                           />
                         </label>
+
+                        {/* Adjustable Colored Text Box Controls (Default active for declaration, toggleable on other stages) */}
+                        {activeSlide.stage !== "greeting" &&
+                          activeSlide.stage !== "thank_you" &&
+                          activeSlide.stage !== "intro" &&
+                          activeSlide.stage !== "teacher_intro" &&
+                          activeSlide.stage !== "lesson_intro" &&
+                          (() => {
+                            const boxEnabled =
+                              activeSlide.stage === "declaration" ||
+                              Boolean(activeSlide.textBoxStyle);
+                            const currentBox: SlideTextBoxStyle =
+                              activeSlide.textBoxStyle ?? DEFAULT_DECLARATION_TEXTBOX_STYLE;
+                            const updateBox = (patch: Partial<SlideTextBoxStyle>) => {
+                              updateSlideInDeck(safeSlideIdx, {
+                                textBoxStyle: { ...currentBox, ...patch },
+                              });
+                            };
+
+                            if (!boxEnabled) {
+                              return (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
+                                  <span className="text-xs font-semibold text-muted-foreground">
+                                    চাইলে এই লেখাটি বড় ফন্ট ও রঙিন অ্যাডজাস্টেবল বক্সে দেখাতে পারেন।
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateSlideInDeck(safeSlideIdx, {
+                                        textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE },
+                                      })
+                                    }
+                                    className="rounded-full bg-accent px-3 py-1 text-xs font-bold text-accent-foreground"
+                                  >
+                                    🎨 বড় ও রঙিন টেক্সট বক্স চালু করুন
+                                  </button>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div className="space-y-3 rounded-2xl border-2 border-primary/30 bg-card p-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="font-display text-xs font-extrabold text-primary sm:text-sm">
+                                    🎨 বড় ফন্ট ও রঙিন অ্যাডজাস্টেবল টেক্সট বক্স সেটিংস
+                                  </p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        updateSlideInDeck(safeSlideIdx, {
+                                          textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE },
+                                        })
+                                      }
+                                      className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-bold"
+                                    >
+                                      ডিফল্ট স্টাইল
+                                    </button>
+                                    {activeSlide.stage !== "declaration" && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateSlideInDeck(safeSlideIdx, {
+                                            textBoxStyle: undefined,
+                                          })
+                                        }
+                                        className="rounded-full bg-destructive/15 px-2.5 py-1 text-[11px] font-bold text-destructive"
+                                      >
+                                        সাধারণ টেক্সটে ফিরুন
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Color Presets */}
+                                <div className="space-y-1">
+                                  <span className="text-[11px] font-bold text-muted-foreground">
+                                    কালার ব্যাকগ্রাউন্ড প্রিসেট:
+                                  </span>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {SLIDE_TEXTBOX_COLOR_PRESETS.map((p) => {
+                                      const isSelected =
+                                        (currentBox.backgroundColor || "#fef3c7").toLowerCase() ===
+                                        p.backgroundColor.toLowerCase();
+                                      return (
+                                        <button
+                                          key={p.id}
+                                          type="button"
+                                          onClick={() =>
+                                            updateBox({
+                                              backgroundColor: p.backgroundColor,
+                                              textColor: p.textColor,
+                                              borderColor: p.borderColor,
+                                            })
+                                          }
+                                          style={{
+                                            backgroundColor: p.backgroundColor,
+                                            color: p.textColor,
+                                            borderColor: p.borderColor,
+                                          }}
+                                          className={`rounded-full border-2 px-3 py-1 text-[11px] font-extrabold transition ${
+                                            isSelected ? "ring-2 ring-primary ring-offset-1" : ""
+                                          }`}
+                                        >
+                                          {p.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+
+                                {/* Custom Colors + Sliders */}
+                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                  <div className="grid grid-cols-3 gap-2">
+                                    <label className="space-y-1 text-[11px] font-bold">
+                                      <span>ব্যাকগ্রাউন্ড</span>
+                                      <input
+                                        type="color"
+                                        value={currentBox.backgroundColor || "#fef3c7"}
+                                        onChange={(e) =>
+                                          updateBox({ backgroundColor: e.target.value })
+                                        }
+                                        className="h-8 w-full cursor-pointer rounded-lg border border-border bg-background p-0.5"
+                                      />
+                                    </label>
+                                    <label className="space-y-1 text-[11px] font-bold">
+                                      <span>লেখার রঙ</span>
+                                      <input
+                                        type="color"
+                                        value={currentBox.textColor || "#78350f"}
+                                        onChange={(e) => updateBox({ textColor: e.target.value })}
+                                        className="h-8 w-full cursor-pointer rounded-lg border border-border bg-background p-0.5"
+                                      />
+                                    </label>
+                                    <label className="space-y-1 text-[11px] font-bold">
+                                      <span>বর্ডার রঙ</span>
+                                      <input
+                                        type="color"
+                                        value={currentBox.borderColor || "#f59e0b"}
+                                        onChange={(e) => updateBox({ borderColor: e.target.value })}
+                                        className="h-8 w-full cursor-pointer rounded-lg border border-border bg-background p-0.5"
+                                      />
+                                    </label>
+                                  </div>
+
+                                  <label className="space-y-1 text-[11px] font-bold">
+                                    <span>ফন্ট সাইজ ({toBn(currentBox.fontSize ?? 30)} px)</span>
+                                    <input
+                                      type="range"
+                                      min={18}
+                                      max={56}
+                                      step={2}
+                                      value={currentBox.fontSize ?? 30}
+                                      onChange={(e) =>
+                                        updateBox({ fontSize: Number(e.target.value) })
+                                      }
+                                      className="w-full accent-primary"
+                                    />
+                                  </label>
+
+                                  <label className="space-y-1 text-[11px] font-bold">
+                                    <span>
+                                      বক্সের প্রস্থ ({toBn(currentBox.widthPercent ?? 100)}%)
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={50}
+                                      max={100}
+                                      step={5}
+                                      value={currentBox.widthPercent ?? 100}
+                                      onChange={(e) =>
+                                        updateBox({ widthPercent: Number(e.target.value) })
+                                      }
+                                      className="w-full accent-primary"
+                                    />
+                                  </label>
+
+                                  <label className="space-y-1 text-[11px] font-bold">
+                                    <span>
+                                      বক্সের প্যাডিং ({toBn(currentBox.paddingPx ?? 26)} px)
+                                    </span>
+                                    <input
+                                      type="range"
+                                      min={12}
+                                      max={48}
+                                      step={2}
+                                      value={currentBox.paddingPx ?? 26}
+                                      onChange={(e) =>
+                                        updateBox({ paddingPx: Number(e.target.value) })
+                                      }
+                                      className="w-full accent-primary"
+                                    />
+                                  </label>
+
+                                  <label className="space-y-1 text-[11px] font-bold">
+                                    <span>লেখার অবস্থান</span>
+                                    <select
+                                      className={inp}
+                                      value={currentBox.textAlign ?? "center"}
+                                      onChange={(e) =>
+                                        updateBox({
+                                          textAlign: e.target.value as "left" | "center" | "right",
+                                        })
+                                      }
+                                    >
+                                      <option value="left">বাম</option>
+                                      <option value="center">মাঝখান</option>
+                                      <option value="right">ডান</option>
+                                    </select>
+                                  </label>
+
+                                  <label className="space-y-1 text-[11px] font-bold">
+                                    <span>অক্ষরের পুরুত্ব</span>
+                                    <select
+                                      className={inp}
+                                      value={currentBox.fontWeight ?? "extrabold"}
+                                      onChange={(e) =>
+                                        updateBox({
+                                          fontWeight: e.target.value as
+                                            "normal" | "bold" | "extrabold",
+                                        })
+                                      }
+                                    >
+                                      <option value="normal">সাধারণ</option>
+                                      <option value="bold">বোল্ড</option>
+                                      <option value="extrabold">অতি বোল্ড (Extra)</option>
+                                    </select>
+                                  </label>
+                                </div>
+
+                                {/* Live Preview of the Adjustable Colored Text Box */}
+                                <div className="space-y-1 rounded-xl bg-muted/30 p-3">
+                                  <span className="block text-[11px] font-bold text-muted-foreground">
+                                    বক্সের তাৎক্ষণিক প্রিভিউ:
+                                  </span>
+                                  <div className="flex w-full justify-center">
+                                    <div
+                                      className="rounded-3xl border-3 shadow-sm transition-all"
+                                      style={{
+                                        backgroundColor: currentBox.backgroundColor || "#fef3c7",
+                                        color: currentBox.textColor || "#78350f",
+                                        borderColor: currentBox.borderColor || "#f59e0b",
+                                        fontSize: `${currentBox.fontSize ?? 30}px`,
+                                        lineHeight: 1.45,
+                                        width: `${currentBox.widthPercent ?? 100}%`,
+                                        padding: `${currentBox.paddingPx ?? 26}px`,
+                                        textAlign: currentBox.textAlign ?? "center",
+                                        fontWeight:
+                                          currentBox.fontWeight === "normal"
+                                            ? 500
+                                            : currentBox.fontWeight === "bold"
+                                              ? 700
+                                              : 800,
+                                      }}
+                                    >
+                                      {activeSlide.body ||
+                                        "আজকের পাঠ: এখানে আপনার মূল বার্তা দেখাবে।"}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })()}
 
                         <label className="block space-y-1 text-xs font-bold">
                           <span>কণ্ঠস্বরে পড়া হবে (Speech Text)</span>

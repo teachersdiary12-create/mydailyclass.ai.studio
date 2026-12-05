@@ -30,6 +30,8 @@ import {
 import { extractYouTubeVideoId } from "@/lib/youtube";
 
 type AssetStatus = {
+  uploadReady?: boolean;
+  storageMode?: "github" | "database";
   githubConfigured: boolean;
   owner: string;
   repo: string;
@@ -72,7 +74,7 @@ async function compressImageIfNeeded(
     const url = URL.createObjectURL(file);
     img.onload = () => {
       URL.revokeObjectURL(url);
-      const maxDim = 1440;
+      const maxDim = 1280;
       let { width, height } = img;
       if (width > maxDim || height > maxDim) {
         const scale = maxDim / Math.max(width, height);
@@ -100,7 +102,7 @@ async function compressImageIfNeeded(
           }
         },
         outMime,
-        0.86,
+        0.82,
       );
     };
     img.onerror = () => {
@@ -177,6 +179,7 @@ async function uploadSlideImageFile(params: {
 
   const out = (await res.json()) as {
     ok?: boolean;
+    storageMode?: "github" | "database";
     src?: string;
     sha?: string;
     error?: string;
@@ -186,7 +189,11 @@ async function uploadSlideImageFile(params: {
     return { ok: false, error: out.error || "ছবি আপলোড সফল হয়নি।" };
   }
   onProgress?.(100);
-  return { ok: true, src: out.src, ...(out.sha ? { sha: out.sha } : {}) };
+  return {
+    ok: true,
+    src: out.src,
+    ...(out.sha ? { sha: out.sha } : {}),
+  };
 }
 
 type ImageUploadManagerProps = {
@@ -314,6 +321,7 @@ export function ImageUploadManager({
 
       const out = (await res.json()) as {
         ok?: boolean;
+        storageMode?: "github" | "database";
         src?: string;
         sha?: string;
         error?: string;
@@ -370,7 +378,10 @@ export function ImageUploadManager({
 
       setFeedback({
         ok: true,
-        text: `ছবি সফলভাবে GitHub রিপোজিটরিতে সংরক্ষিত হয়েছে: ${out.src}`,
+        text:
+          out.storageMode === "github"
+            ? `ছবি সফলভাবে GitHub রিপোজিটরিতে সংরক্ষিত হয়েছে: ${out.src}`
+            : "ছবি সফলভাবে আপলোড হয়ে স্লাইডে যুক্ত হয়েছে ✓ (সংরক্ষণ/প্রকাশ বোতামে চাপ দিলে ডাটাবেসে স্থায়ীভাবে জমা থাকবে)",
       });
     } catch {
       setFeedback({
@@ -419,19 +430,13 @@ export function ImageUploadManager({
 
   return (
     <div className="space-y-4">
-      {/* Backend GitHub connection status */}
+      {/* Backend Storage Connection Status */}
       {status && (
-        <div
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
-            status.githubConfigured
-              ? "border-primary/30 bg-primary/10 text-foreground"
-              : "border-destructive/40 bg-destructive/10 text-destructive"
-          }`}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2 text-xs font-semibold text-foreground">
           <span>
             {status.githubConfigured
               ? `✅ GitHub Storage সংযুক্ত: ${status.owner}/${status.repo} (${status.branch})`
-              : `⚠️ সার্ভারে GITHUB_TOKEN সেট করা নেই (${status.owner}/${status.repo}) — ছবি আপলোডের আগে Server Secret-এ GITHUB_TOKEN যোগ করুন।`}
+              : "✅ সরাসরি ছবি আপলোড চালু (ডাটাবেস স্টোরেজ সক্রিয় · GITHUB_TOKEN ছাড়াই কাজ করবে)"}
           </span>
           <span className="font-mono text-[11px] opacity-80">PNG / JPG / WebP · Max 4MB</span>
         </div>
@@ -902,7 +907,7 @@ export function BackgroundAndIconEditor({
         });
         setFeedback({
           ok: true,
-          text: `কাস্টম ব্যাকগ্রাউন্ড ছবি GitHub রিপোজিটরিতে সংরক্ষিত হয়ে স্লাইডে যুক্ত হয়েছে: ${res.src}`,
+          text: "কাস্টম ব্যাকগ্রাউন্ড ছবি সফলভাবে আপলোড হয়ে স্লাইডে যুক্ত হয়েছে ✓",
         });
       }
     } catch {
@@ -1150,8 +1155,8 @@ export function BackgroundAndIconEditor({
               <span>সাদা আস্তরণ / পড়ার সুবিধা ({Math.round(effectiveOpacity * 100)}%)</span>
               <input
                 type="range"
-                min={30}
-                max={92}
+                min={0}
+                max={100}
                 step={5}
                 value={Math.round(effectiveOpacity * 100)}
                 onChange={(e) =>

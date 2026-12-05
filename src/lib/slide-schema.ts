@@ -18,6 +18,8 @@ export type SlideStage16Id =
   | "homework"
   | "thank_you";
 
+export type CombinedIntroStageId = "intro";
+
 export type LegacySlideStageId =
   | "presentation_listen"
   | "presentation_speak"
@@ -26,7 +28,7 @@ export type LegacySlideStageId =
   | "textbook_open"
   | "loud_reading";
 
-export type SlideStageId = SlideStage16Id | LegacySlideStageId;
+export type SlideStageId = SlideStage16Id | CombinedIntroStageId | LegacySlideStageId;
 
 export type SlideVisualItem = {
   emoji: string;
@@ -83,6 +85,17 @@ export type SlideBackground = {
   overlayOpacity?: number | undefined;
 };
 
+export type SlideTextBoxStyle = {
+  backgroundColor?: string | undefined;
+  textColor?: string | undefined;
+  borderColor?: string | undefined;
+  fontSize?: number | undefined;
+  textAlign?: "left" | "center" | "right" | undefined;
+  widthPercent?: number | undefined;
+  paddingPx?: number | undefined;
+  fontWeight?: "normal" | "bold" | "extrabold" | undefined;
+};
+
 export type SlideItem = {
   slideNumber: number;
   stepNumber: number;
@@ -92,6 +105,7 @@ export type SlideItem = {
   title: string;
   subtitle?: string | undefined;
   body?: string | undefined;
+  textBoxStyle?: SlideTextBoxStyle | undefined;
   speechText?: string | undefined;
   emoji?: string | undefined;
   stageIcon?: string | undefined;
@@ -102,10 +116,12 @@ export type SlideItem = {
   teacherName?: string | undefined;
   teacherTitle?: string | undefined;
   schoolName?: string | undefined;
+  teacherBio?: string | undefined;
   className?: string | undefined;
   subjectName?: string | undefined;
   chapterName?: string | undefined;
   periodLabel?: string | undefined;
+  lessonSummary?: string | undefined;
   outcomes?: string[] | undefined;
   visuals?: SlideVisualItem[] | undefined;
   questions?: string[] | undefined;
@@ -337,6 +353,23 @@ const LEGACY_PRESET_MAP: Record<
   },
 };
 
+export const COMBINED_INTRO_PRESET = {
+  stepNumber: 2,
+  stage: "intro" as const,
+  stageLabel: "পরিচিতি (শিক্ষক ও পাঠ পরিচিতি)",
+  emoji: "🪪",
+  defaultTitle: "শিক্ষক ও পাঠ পরিচিতি",
+};
+
+export const SLIDE_STAGE_OPTIONS: {
+  stepNumber: number;
+  stage: SlideStage16Id | CombinedIntroStageId;
+  stageLabel: string;
+  emoji: string;
+  defaultTitle: string;
+  required?: boolean;
+}[] = [SLIDE_STAGES_16[0]!, COMBINED_INTRO_PRESET, ...SLIDE_STAGES_16.slice(1)];
+
 export const MANDATORY_STAGES: SlideStage16Id[] = [
   "practice_question",
   "practice_task",
@@ -345,6 +378,7 @@ export const MANDATORY_STAGES: SlideStage16Id[] = [
 
 const STAGE_16_BY_ID = new Map(SLIDE_STAGES_16.map((s) => [s.stage, s]));
 const VALID_STAGES = new Set<SlideStageId>([
+  COMBINED_INTRO_PRESET.stage,
   ...SLIDE_STAGES_16.map((p) => p.stage),
   "presentation_listen",
   "presentation_speak",
@@ -398,8 +432,78 @@ export const SLIDE_BACKGROUND_PRESETS: {
   },
 ];
 
+export const DEFAULT_DECLARATION_TEXTBOX_STYLE: SlideTextBoxStyle = {
+  backgroundColor: "#fef3c7",
+  textColor: "#78350f",
+  borderColor: "#f59e0b",
+  fontSize: 30,
+  textAlign: "center",
+  widthPercent: 100,
+  paddingPx: 26,
+  fontWeight: "extrabold",
+};
+
+export const SLIDE_TEXTBOX_COLOR_PRESETS: {
+  id: string;
+  label: string;
+  backgroundColor: string;
+  textColor: string;
+  borderColor: string;
+}[] = [
+  {
+    id: "amber",
+    label: "সোনালি হলুদ",
+    backgroundColor: "#fef3c7",
+    textColor: "#78350f",
+    borderColor: "#f59e0b",
+  },
+  {
+    id: "sky",
+    label: "আকাশী নীল",
+    backgroundColor: "#dbeafe",
+    textColor: "#1e3a8a",
+    borderColor: "#3b82f6",
+  },
+  {
+    id: "emerald",
+    label: "সবুজ পাতা",
+    backgroundColor: "#dcfce7",
+    textColor: "#14532d",
+    borderColor: "#22c55e",
+  },
+  {
+    id: "rose",
+    label: "গোলাপি",
+    backgroundColor: "#fce7f3",
+    textColor: "#831843",
+    borderColor: "#ec4899",
+  },
+  {
+    id: "violet",
+    label: "হালকা বেগুনি",
+    backgroundColor: "#ede9fe",
+    textColor: "#4c1d95",
+    borderColor: "#8b5cf6",
+  },
+  {
+    id: "teal_dark",
+    label: "গাঢ় সবুজ-নীল",
+    backgroundColor: "#0f766e",
+    textColor: "#ffffff",
+    borderColor: "#14b8a6",
+  },
+  {
+    id: "indigo_dark",
+    label: "গাঢ় নীল",
+    backgroundColor: "#1d4ed8",
+    textColor: "#ffffff",
+    borderColor: "#60a5fa",
+  },
+];
+
 export const STAGE_ICON_DEFAULTS: Record<SlideStageId, string> = {
   greeting: "/allicon/people_icons/children_group.webp",
+  intro: "/allicon/people_icons/teacher.webp",
   teacher_intro: "/allicon/people_icons/teacher.webp",
   lesson_intro: "/allicon/slidetitle_icons/icon-lesson-introduction.webp",
   outcomes: "/allicon/slidetitle_icons/icon-learning_outcome.webp",
@@ -439,7 +543,7 @@ export function getDefaultStageBackground(
       overlayOpacity: 0.72,
     };
   }
-  if (stage === "teacher_intro" || stage === "lesson_intro") {
+  if (stage === "intro" || stage === "teacher_intro" || stage === "lesson_intro") {
     const isBangla = Boolean(subjectName && subjectName.includes("বাংলা"));
     return {
       mode: "auto",
@@ -467,6 +571,7 @@ export function getDefaultStageBackground(
 }
 
 export function getStagePreset(stage: SlideStageId) {
+  if (stage === "intro") return COMBINED_INTRO_PRESET;
   const found16 = STAGE_16_BY_ID.get(stage as SlideStage16Id);
   if (found16) return found16;
   const legacy = LEGACY_PRESET_MAP[stage as LegacySlideStageId];
@@ -489,7 +594,7 @@ function parseBackground(rawBg: unknown): SlideBackground | undefined {
   const fitRaw = str(b["fit"]);
   const fit = fitRaw === "contain" || fitRaw === "cover" ? fitRaw : undefined;
   const opNum = Number(b["overlayOpacity"]);
-  const overlayOpacity = Number.isFinite(opNum) ? Math.min(0.95, Math.max(0, opNum)) : undefined;
+  const overlayOpacity = Number.isFinite(opNum) ? Math.min(1, Math.max(0, opNum)) : undefined;
 
   if (!mode && !src && !fit && overlayOpacity === undefined) return undefined;
   return {
@@ -497,6 +602,65 @@ function parseBackground(rawBg: unknown): SlideBackground | undefined {
     ...(src ? { src } : {}),
     ...(fit ? { fit } : {}),
     ...(overlayOpacity !== undefined ? { overlayOpacity } : {}),
+  };
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+
+function parseTextBoxStyle(raw: unknown): SlideTextBoxStyle | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const bgRaw = str(r["backgroundColor"]);
+  const textRaw = str(r["textColor"]);
+  const borderRaw = str(r["borderColor"]);
+  const backgroundColor = HEX_COLOR_RE.test(bgRaw) ? bgRaw : undefined;
+  const textColor = HEX_COLOR_RE.test(textRaw) ? textRaw : undefined;
+  const borderColor = HEX_COLOR_RE.test(borderRaw) ? borderRaw : undefined;
+
+  const fsNum = Number(r["fontSize"]);
+  const fontSize = Number.isFinite(fsNum)
+    ? Math.min(72, Math.max(14, Math.round(fsNum)))
+    : undefined;
+  const wNum = Number(r["widthPercent"]);
+  const widthPercent = Number.isFinite(wNum)
+    ? Math.min(100, Math.max(40, Math.round(wNum)))
+    : undefined;
+  const padNum = Number(r["paddingPx"]);
+  const paddingPx = Number.isFinite(padNum)
+    ? Math.min(56, Math.max(8, Math.round(padNum)))
+    : undefined;
+
+  const alignRaw = str(r["textAlign"]);
+  const textAlign =
+    alignRaw === "left" || alignRaw === "center" || alignRaw === "right" ? alignRaw : undefined;
+  const weightRaw = str(r["fontWeight"]);
+  const fontWeight =
+    weightRaw === "normal" || weightRaw === "bold" || weightRaw === "extrabold"
+      ? weightRaw
+      : undefined;
+
+  if (
+    !backgroundColor &&
+    !textColor &&
+    !borderColor &&
+    fontSize === undefined &&
+    widthPercent === undefined &&
+    paddingPx === undefined &&
+    !textAlign &&
+    !fontWeight
+  ) {
+    return undefined;
+  }
+
+  return {
+    ...(backgroundColor ? { backgroundColor } : {}),
+    ...(textColor ? { textColor } : {}),
+    ...(borderColor ? { borderColor } : {}),
+    ...(fontSize !== undefined ? { fontSize } : {}),
+    ...(widthPercent !== undefined ? { widthPercent } : {}),
+    ...(paddingPx !== undefined ? { paddingPx } : {}),
+    ...(textAlign ? { textAlign } : {}),
+    ...(fontWeight ? { fontWeight } : {}),
   };
 }
 
@@ -699,6 +863,7 @@ export function validateSlideDeck(
     const media = parseMedia(s["media"]);
     const stageIcon = str(s["stageIcon"]) || undefined;
     const background = parseBackground(s["background"]);
+    const textBoxStyle = parseTextBoxStyle(s["textBoxStyle"]);
 
     return {
       slideNumber: num,
@@ -709,6 +874,7 @@ export function validateSlideDeck(
       title: slideTitle || matchedPreset.defaultTitle,
       subtitle: str(s["subtitle"]) || undefined,
       body: str(s["body"]) || undefined,
+      ...(textBoxStyle ? { textBoxStyle } : {}),
       speechText: str(s["speechText"]) || undefined,
       emoji: str(s["emoji"]) || matchedPreset.emoji,
       ...(stageIcon && !/^(javascript|vbscript):/i.test(stageIcon) ? { stageIcon } : {}),
@@ -718,10 +884,12 @@ export function validateSlideDeck(
       teacherName: str(s["teacherName"]) || undefined,
       teacherTitle: str(s["teacherTitle"]) || undefined,
       schoolName: str(s["schoolName"]) || undefined,
+      teacherBio: str(s["teacherBio"]) || undefined,
       className: str(s["className"]) || undefined,
       subjectName: str(s["subjectName"]) || undefined,
       chapterName: str(s["chapterName"]) || undefined,
       periodLabel: str(s["periodLabel"]) || undefined,
+      lessonSummary: str(s["lessonSummary"]) || undefined,
       outcomes: Array.isArray(s["outcomes"]) ? strArr(s["outcomes"]) : undefined,
       visuals: visuals && visuals.length ? visuals : undefined,
       questions: Array.isArray(s["questions"]) ? strArr(s["questions"]) : undefined,
@@ -800,13 +968,14 @@ export type StageCoverageReport = {
 };
 
 export function validateDeckStages(deck: LessonSlideDeck): StageCoverageReport {
-  const mapStageTo16 = (s: SlideItem): SlideStage16Id => {
-    if (STAGE_16_BY_ID.has(s.stage as SlideStage16Id)) return s.stage as SlideStage16Id;
-    if (s.stage === "textbook_open") return "practice_task";
-    return "practice";
+  const mapStageTo16 = (s: SlideItem): SlideStage16Id[] => {
+    if (s.stage === "intro") return ["teacher_intro", "lesson_intro"];
+    if (STAGE_16_BY_ID.has(s.stage as SlideStage16Id)) return [s.stage as SlideStage16Id];
+    if (s.stage === "textbook_open") return ["practice_task"];
+    return ["practice"];
   };
 
-  const presentSet = new Set<SlideStage16Id>(deck.slides.map(mapStageTo16));
+  const presentSet = new Set<SlideStage16Id>(deck.slides.flatMap(mapStageTo16));
   const missingStages = SLIDE_STAGES_16.filter((p) => !presentSet.has(p.stage)).map((p) => ({
     stage: p.stage,
     stageLabel: p.stageLabel,
@@ -819,8 +988,9 @@ export function validateDeckStages(deck: LessonSlideDeck): StageCoverageReport {
   const orderWarnings: string[] = [];
   let maxStep = 0;
   for (const sl of deck.slides) {
-    const mapped = mapStageTo16(sl);
-    const step = STAGE_16_BY_ID.get(mapped)?.stepNumber ?? sl.stepNumber;
+    const mapped = mapStageTo16(sl)[0]!;
+    const step =
+      sl.stage === "intro" ? 2 : (STAGE_16_BY_ID.get(mapped)?.stepNumber ?? sl.stepNumber);
     if (step < maxStep) {
       orderWarnings.push(`স্লাইড ${sl.slideNumber} (${sl.stageLabel}) নির্ধারিত ক্রমের বাইরে রয়েছে।`);
     }
@@ -858,6 +1028,69 @@ export function sortSlidesByStageOrder(slides: SlideItem[]): SlideItem[] {
 }
 
 /**
+ * Combines separate teacher_intro and lesson_intro slides into a single 2-column 'intro' slide.
+ */
+export function mergeIntroSlides(deck: LessonSlideDeck): LessonSlideDeck {
+  const teacher = deck.slides.find((s) => s.stage === "teacher_intro");
+  const lesson = deck.slides.find((s) => s.stage === "lesson_intro");
+  const existingIntro = deck.slides.find((s) => s.stage === "intro");
+  if (existingIntro && !teacher && !lesson) return deck;
+
+  const combined: SlideItem = {
+    slideNumber: 2,
+    stepNumber: 2,
+    stage: "intro",
+    stageLabel: COMBINED_INTRO_PRESET.stageLabel,
+    emoji: "🪪",
+    stageIcon: existingIntro?.stageIcon ?? teacher?.stageIcon ?? getDefaultStageIcon("intro"),
+    title: existingIntro?.title ?? "শিক্ষক ও পাঠ পরিচিতি",
+    subtitle: existingIntro?.subtitle ?? lesson?.subtitle ?? deck.periodTitle,
+    teacherName:
+      existingIntro?.teacherName ?? teacher?.teacherName ?? deck.lessonMetadata?.teacherName,
+    teacherTitle:
+      existingIntro?.teacherTitle ?? teacher?.teacherTitle ?? deck.lessonMetadata?.teacherTitle,
+    schoolName: existingIntro?.schoolName ?? teacher?.schoolName ?? deck.lessonMetadata?.schoolName,
+    teacherBio: existingIntro?.teacherBio ?? teacher?.teacherBio ?? teacher?.body,
+    className: existingIntro?.className ?? lesson?.className ?? deck.className,
+    subjectName: existingIntro?.subjectName ?? lesson?.subjectName ?? deck.subjectName,
+    chapterName: existingIntro?.chapterName ?? lesson?.chapterName ?? deck.chapterName,
+    periodLabel: existingIntro?.periodLabel ?? lesson?.periodLabel ?? deck.periodLabel,
+    textbookPage: existingIntro?.textbookPage ?? lesson?.textbookPage,
+    lessonSummary: existingIntro?.lessonSummary ?? lesson?.lessonSummary ?? lesson?.body,
+    speechText:
+      existingIntro?.speechText ??
+      ([teacher?.speechText, lesson?.speechText].filter(Boolean).join(" ") || undefined),
+    background:
+      existingIntro?.background ??
+      teacher?.background ??
+      lesson?.background ??
+      getDefaultStageBackground("intro", deck.subjectName),
+    media: existingIntro?.media ?? teacher?.media ?? lesson?.media ?? { images: [], video: null },
+  };
+
+  let inserted = false;
+  const nextSlides: SlideItem[] = [];
+  for (const sl of deck.slides) {
+    if (sl.stage === "intro" || sl.stage === "teacher_intro" || sl.stage === "lesson_intro") {
+      if (!inserted) {
+        nextSlides.push(combined);
+        inserted = true;
+      }
+      continue;
+    }
+    nextSlides.push(sl);
+  }
+  if (!inserted) {
+    nextSlides.splice(Math.min(1, nextSlides.length), 0, combined);
+  }
+
+  return {
+    ...deck,
+    slides: renumberSlides(nextSlides),
+  };
+}
+
+/**
  * Migration Adapter: Losslessly converts v1 15-slide decks into the v2 16-stage schema.
  * Preserves all visuals, words, traceTarget, strokeSteps, readingLines, groups, gridChars, evaluationOptions.
  */
@@ -874,18 +1107,20 @@ export function migrateDeckToV2(inputDeck: LessonSlideDeck): LessonSlideDeck {
   };
 
   const migratedSlides: SlideItem[] = inputDeck.slides.map((sl) => {
-    let stage: SlideStage16Id;
+    let stage: SlideStage16Id | CombinedIntroStageId;
     let legacyStage: LegacySlideStageId | undefined = sl.legacyStage;
 
-    if (STAGE_16_BY_ID.has(sl.stage as SlideStage16Id)) {
+    if (sl.stage === "intro") {
+      stage = "intro";
+    } else if (STAGE_16_BY_ID.has(sl.stage as SlideStage16Id)) {
       stage = sl.stage as SlideStage16Id;
     } else {
       legacyStage = sl.stage as LegacySlideStageId;
       stage = sl.stage === "textbook_open" ? "practice_task" : "practice";
     }
 
-    const preset = STAGE_16_BY_ID.get(stage)!;
-    if (sl.stage === "teacher_intro") {
+    const preset = getStagePreset(stage);
+    if (sl.stage === "teacher_intro" || sl.stage === "intro") {
       meta.teacherName = sl.teacherName ?? meta.teacherName;
       meta.teacherTitle = sl.teacherTitle ?? meta.teacherTitle;
       meta.schoolName = sl.schoolName ?? meta.schoolName;
@@ -922,7 +1157,11 @@ export function migrateDeckToV2(inputDeck: LessonSlideDeck): LessonSlideDeck {
     };
   });
 
-  const existingStages = new Set(migratedSlides.map((s) => s.stage));
+  const existingStages = new Set<string>(migratedSlides.map((s) => s.stage));
+  if (existingStages.has("intro")) {
+    existingStages.add("teacher_intro");
+    existingStages.add("lesson_intro");
+  }
   const defaults = createSampleDeck({
     className: meta.className,
     subjectName: meta.subjectName,
@@ -935,7 +1174,13 @@ export function migrateDeckToV2(inputDeck: LessonSlideDeck): LessonSlideDeck {
   });
 
   for (const defSlide of defaults.slides) {
-    if (!existingStages.has(defSlide.stage as SlideStage16Id)) {
+    const alreadyCovered =
+      defSlide.stage === "intro"
+        ? existingStages.has("intro") ||
+          existingStages.has("teacher_intro") ||
+          existingStages.has("lesson_intro")
+        : existingStages.has(defSlide.stage);
+    if (!alreadyCovered) {
       if (defSlide.stage === "thank_you") {
         // Check if legacy homework carried closing body text
         const hw = migratedSlides.find((s) => s.stage === "homework");
@@ -988,6 +1233,8 @@ export function createSampleDeck(ctx?: {
   const teacherTitle = ctx?.teacherTitle || "সহকারী শিক্ষক";
   const schoolName = ctx?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়";
   const tbPage = ctx?.tb || "২৬ পৃষ্ঠা";
+  const isDefaultKoLesson =
+    pTitle.includes("‘ক’") || pTitle.includes("'ক'") || (!ctx?.periodTitle && ch.includes("ক খ"));
 
   const slides: SlideItem[] = [
     {
@@ -1005,32 +1252,22 @@ export function createSampleDeck(ctx?: {
     {
       slideNumber: 2,
       stepNumber: 2,
-      stage: "teacher_intro",
-      stageLabel: "শিক্ষক পরিচিতি",
-      emoji: "👩‍🏫",
-      title: "শিক্ষক পরিচিতি",
-      subtitle: "চলুন শিক্ষকের সাথে পরিচিত হই",
+      stage: "intro",
+      stageLabel: "পরিচিতি (শিক্ষক ও পাঠ পরিচিতি)",
+      emoji: "🪪",
+      title: "পরিচিতি",
+      subtitle: pTitle,
       teacherName,
       teacherTitle,
       schoolName,
-      body: "আমি তোমাদের সাথে আজকের ক্লাসটি পরিচালনা করব। সবাই মনোযোগ দিয়ে শুনবে ও বলবে।",
-      speechText: `আমি ${teacherName}, ${teacherTitle}, ${schoolName}। চলো আজকের মজার পাঠ শুরু করি।`,
-      media: { images: [], video: null },
-    },
-    {
-      slideNumber: 3,
-      stepNumber: 3,
-      stage: "lesson_intro",
-      stageLabel: "পাঠ পরিচিতি",
-      emoji: "📚",
-      title: "পাঠ পরিচিতি",
-      subtitle: pTitle,
+      teacherBio: "আমি তোমাদের সাথে আজকের ক্লাসটি পরিচালনা করব। সবাই মনোযোগ দিয়ে শুনবে ও বলবে।",
       className: cls,
       subjectName: subj,
       chapterName: ch,
       periodLabel: pLabel,
-      body: `আজকের পিরিয়ডে আমরা ${ch}-এর মূল অংশ সুন্দরভাবে শিখব।`,
-      speechText: `শ্রেণি ${cls}, বিষয় ${subj}, অধ্যায় ${ch}, ${pLabel}।`,
+      textbookPage: tbPage,
+      lessonSummary: `আজকের পিরিয়ডে আমরা ${ch}-এর মূল অংশ সুন্দরভাবে শিখব।`,
+      speechText: `আমি ${teacherName}, ${teacherTitle}, ${schoolName}। আজ আমরা ${cls} শ্রেণির ${subj} বিষয়ের ${ch} (${pLabel}) শিখব।`,
       media: { images: [], video: null },
     },
     {
@@ -1076,10 +1313,15 @@ export function createSampleDeck(ctx?: {
       stageLabel: "পাঠ ঘোষণা",
       emoji: "📢",
       title: "আজকের পাঠ ঘোষণা",
-      subtitle: "আজ আমরা শিখব নতুন একটি বর্ণ",
-      focusSymbol: "ক",
-      body: `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!`,
-      speechText: "আজকের পাঠ হলো ‘ক’ বর্ণ। সবাই একসাথে বলো—ক!",
+      subtitle: isDefaultKoLesson ? "আজ আমরা শিখব নতুন একটি বর্ণ" : "আজকের পাঠের মূল বিষয়",
+      ...(isDefaultKoLesson ? { focusSymbol: "ক" } : {}),
+      body: isDefaultKoLesson
+        ? `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!`
+        : `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!`,
+      textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE },
+      speechText: isDefaultKoLesson
+        ? "আজকের পাঠ হলো ‘ক’ বর্ণ। সবাই একসাথে বলো—ক!"
+        : `আজকের পাঠ: ${pTitle}।`,
       media: { images: [], video: null },
     },
     {
@@ -1247,7 +1489,7 @@ export function createSampleDeck(ctx?: {
     },
   ];
 
-  const enrichedSlides: SlideItem[] = slides.map((sl) => ({
+  const enrichedSlides: SlideItem[] = renumberSlides(slides).map((sl) => ({
     ...sl,
     stageIcon: sl.stageIcon ?? getDefaultStageIcon(sl.stage),
     background: sl.background ?? getDefaultStageBackground(sl.stage, subj),
@@ -1287,12 +1529,10 @@ export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ�
 ১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম
    - stageIcon: "/allicon/people_icons/children_group.webp"
    - background: { "mode": "auto", "src": "/allicon/welcome-math.jpg", "fit": "cover", "overlayOpacity": 0.72 }
-২. stage: "teacher_intro" — শিক্ষক পরিচিতি (teacherName, teacherTitle, schoolName)
+২–৩ (একত্রে এক স্লাইডে). stage: "intro" — পরিচিতি (বাম পাশে শিক্ষক পরিচিতি: teacherName, teacherTitle, schoolName, teacherBio এবং ডান পাশে পাঠ পরিচিতি: className, subjectName, chapterName, periodLabel, textbookPage, lessonSummary)
+   - অথবা আলাদা চাইলে "teacher_intro" ও "lesson_intro" ব্যবহার করা যাবে
    - stageIcon: "/allicon/people_icons/teacher.webp"
    - background (বাংলা বিষয়ে "/allicon/Bengali Teacher Profile and Lesson Banner.png", অন্য বিষয়ে "/allicon/profile and Lesson Introduction.png")
-৩. stage: "lesson_intro" — পাঠ পরিচিতি (className, subjectName, chapterName, periodLabel)
-   - stageIcon: "/allicon/slidetitle_icons/icon-lesson-introduction.webp"
-   - background: { "mode": "auto", "src": "/allicon/profile and Lesson Introduction.png", "fit": "cover", "overlayOpacity": 0.78 }
 ৪. stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
    - stageIcon: "/allicon/slidetitle_icons/icon-learning_outcome.webp"
 ৫. stage: "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায় (visuals, questions)
