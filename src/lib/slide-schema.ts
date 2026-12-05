@@ -418,10 +418,10 @@ export const SLIDE_BACKGROUND_PRESETS: {
   },
   {
     id: "lesson_main",
-    label: "পাঠ ও অনুশীলন ব্যাকগ্রাউন্ড",
-    src: "/allicon/background_math.png",
-    appliesTo: "শিখনফল, অনুশীলন, দলীয় কাজ ও মূল্যায়ন",
-    overlayOpacity: 0.86,
+    label: "স্লাইড ব্যাকগ্রাউন্ড (মূল ফ্রেম)",
+    src: "/allicon/slide_background.png",
+    appliesTo: "সকল স্লাইডের ডিফল্ট ব্যাকগ্রাউন্ড",
+    overlayOpacity: 0,
   },
   {
     id: "thanks",
@@ -532,41 +532,48 @@ export function getDefaultStageIcon(stage: SlideStageId): string {
 }
 
 export function getDefaultStageBackground(
-  stage: SlideStageId,
-  subjectName?: string,
+  _stage?: SlideStageId,
+  _subjectName?: string,
 ): SlideBackground {
-  if (stage === "greeting") {
-    return {
-      mode: "auto",
-      src: "/allicon/welcome-math.jpg",
-      fit: "cover",
-      overlayOpacity: 0.72,
-    };
-  }
-  if (stage === "intro" || stage === "teacher_intro" || stage === "lesson_intro") {
-    const isBangla = Boolean(subjectName && subjectName.includes("বাংলা"));
-    return {
-      mode: "auto",
-      src: isBangla
-        ? "/allicon/Bengali Teacher Profile and Lesson Banner.png"
-        : "/allicon/profile and Lesson Introduction.png",
-      fit: "cover",
-      overlayOpacity: 0.78,
-    };
-  }
-  if (stage === "thank_you") {
-    return {
-      mode: "auto",
-      src: "/allicon/thanks_math.png",
-      fit: "cover",
-      overlayOpacity: 0.72,
-    };
-  }
   return {
     mode: "auto",
-    src: "/allicon/background_math.png",
+    src: "/allicon/slide_background.png",
     fit: "cover",
-    overlayOpacity: 0.86,
+    overlayOpacity: 0,
+  };
+}
+
+export function parseDeclarationDisplay(
+  slide: Pick<SlideItem, "body" | "subtitle">,
+  deck?: Pick<LessonSlideDeck, "periodTitle" | "chapterName"> | undefined,
+): {
+  labelBox: string;
+  lessonTitle: string;
+  encouragement: string;
+} {
+  const defaultEncouragement = "চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!";
+  const raw = (slide.body || deck?.periodTitle || deck?.chapterName || "ছোটো - বড় তুলনা।").trim();
+
+  let cleaned = raw
+    .replace(/^আজকের\s*পাঠ\s*(?::|ঃ|-)?\s*/i, "")
+    .replace(/^পাঠ\s*শিরোনাম\s*(?::|ঃ|-)*\s*/i, "")
+    .trim();
+
+  let extractedEncouragement = "";
+  const encMatch = cleaned.match(/[\n।]?\s*(চলো\s+সবাই\s+মিলে[^\n]*)$/i);
+  if (encMatch && encMatch[1]) {
+    extractedEncouragement = encMatch[1].trim();
+    cleaned = cleaned.slice(0, encMatch.index).trim();
+  }
+
+  if (cleaned && !cleaned.endsWith("।") && !cleaned.endsWith("!") && !cleaned.endsWith("?")) {
+    cleaned = `${cleaned}।`;
+  }
+
+  return {
+    labelBox: "পাঠ শিরোনামঃ-",
+    lessonTitle: cleaned || "ছোটো - বড় তুলনা।",
+    encouragement: slide.subtitle?.trim() || extractedEncouragement || defaultEncouragement,
   };
 }
 
@@ -589,12 +596,17 @@ function parseBackground(rawBg: unknown): SlideBackground | undefined {
   const modeRaw = str(b["mode"]);
   const mode: SlideBackgroundMode | undefined =
     modeRaw === "auto" || modeRaw === "image" || modeRaw === "none" ? modeRaw : undefined;
-  const src = str(b["src"]);
-  if (src && /^(javascript|vbscript|data:text\/html):/i.test(src)) return undefined;
+  const rawSrc = str(b["src"]);
+  if (rawSrc && /^(javascript|vbscript|data:text\/html):/i.test(rawSrc)) return undefined;
+  const isLegacyDefaultBg = Boolean(rawSrc && rawSrc.includes("background_math.png"));
+  const src = isLegacyDefaultBg ? "/allicon/slide_background.png" : rawSrc;
   const fitRaw = str(b["fit"]);
   const fit = fitRaw === "contain" || fitRaw === "cover" ? fitRaw : undefined;
   const opNum = Number(b["overlayOpacity"]);
-  const overlayOpacity = Number.isFinite(opNum) ? Math.min(1, Math.max(0, opNum)) : undefined;
+  let overlayOpacity = Number.isFinite(opNum) ? Math.min(1, Math.max(0, opNum)) : undefined;
+  if (isLegacyDefaultBg && mode === "auto") {
+    overlayOpacity = 0;
+  }
 
   if (!mode && !src && !fit && overlayOpacity === undefined) return undefined;
   return {
@@ -1233,8 +1245,16 @@ export function createSampleDeck(ctx?: {
   const teacherTitle = ctx?.teacherTitle || "সহকারী শিক্ষক";
   const schoolName = ctx?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়";
   const tbPage = ctx?.tb || "২৬ পৃষ্ঠা";
-  const isDefaultKoLesson =
-    pTitle.includes("‘ক’") || pTitle.includes("'ক'") || (!ctx?.periodTitle && ch.includes("ক খ"));
+  const cleanDeclarationTitle = (ctx?.periodTitle || "ছোটো - বড় তুলনা।")
+    .replace(/^আজকের\s*পাঠ\s*(?::|ঃ|-)?\s*/i, "")
+    .replace(/^পাঠ\s*শিরোনাম\s*(?::|ঃ|-)*\s*/i, "")
+    .trim();
+  const formattedDeclarationTitle =
+    cleanDeclarationTitle.endsWith("।") ||
+    cleanDeclarationTitle.endsWith("!") ||
+    cleanDeclarationTitle.endsWith("?")
+      ? cleanDeclarationTitle
+      : `${cleanDeclarationTitle}।`;
 
   const slides: SlideItem[] = [
     {
@@ -1307,21 +1327,16 @@ export function createSampleDeck(ctx?: {
       media: { images: [], video: null },
     },
     {
-      slideNumber: 6,
+      slideNumber: 5,
       stepNumber: 6,
       stage: "declaration",
       stageLabel: "পাঠ ঘোষণা",
       emoji: "📢",
       title: "আজকের পাঠ ঘোষণা",
-      subtitle: isDefaultKoLesson ? "আজ আমরা শিখব নতুন একটি বর্ণ" : "আজকের পাঠের মূল বিষয়",
-      ...(isDefaultKoLesson ? { focusSymbol: "ক" } : {}),
-      body: isDefaultKoLesson
-        ? `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!`
-        : `আজকের পাঠ: ${pTitle}। চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!`,
-      textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE },
-      speechText: isDefaultKoLesson
-        ? "আজকের পাঠ হলো ‘ক’ বর্ণ। সবাই একসাথে বলো—ক!"
-        : `আজকের পাঠ: ${pTitle}।`,
+      subtitle: "চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!",
+      body: formattedDeclarationTitle,
+      textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE, fontSize: 34 },
+      speechText: `পাঠ শিরোনাম: ${formattedDeclarationTitle} চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!`,
       media: { images: [], video: null },
     },
     {
@@ -1526,18 +1541,16 @@ export function createSampleDeck(ctx?: {
 export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১৬:৯ ওয়াইডস্ক্রিন প্রেজেন্টেশনের উপযোগী নির্ধারিত ১৬টি ধাপের (Stages) একটি পাঠ উপস্থাপন JSON (version: 2) তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
 
 ১৬টি নির্ধারিত Stage ক্রম এবং রিপোজিটরি আইকন ও ব্যাকগ্রাউন্ড নিয়ম:
-১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম
+১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম (কেন্দ্রে স্বাগতম ছবি ও বার্তা প্রদর্শিত হবে)
    - stageIcon: "/allicon/people_icons/children_group.webp"
-   - background: { "mode": "auto", "src": "/allicon/welcome-math.jpg", "fit": "cover", "overlayOpacity": 0.72 }
 ২–৩ (একত্রে এক স্লাইডে). stage: "intro" — পরিচিতি (বাম পাশে শিক্ষক পরিচিতি: teacherName, teacherTitle, schoolName, teacherBio এবং ডান পাশে পাঠ পরিচিতি: className, subjectName, chapterName, periodLabel, textbookPage, lessonSummary)
    - অথবা আলাদা চাইলে "teacher_intro" ও "lesson_intro" ব্যবহার করা যাবে
    - stageIcon: "/allicon/people_icons/teacher.webp"
-   - background (বাংলা বিষয়ে "/allicon/Bengali Teacher Profile and Lesson Banner.png", অন্য বিষয়ে "/allicon/profile and Lesson Introduction.png")
 ৪. stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
    - stageIcon: "/allicon/slidetitle_icons/icon-learning_outcome.webp"
 ৫. stage: "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায় (visuals, questions)
    - stageIcon: "/allicon/people_icons/thinking_child.webp"
-৬. stage: "declaration" — পাঠ ঘোষণা (focusSymbol, body)
+৬. stage: "declaration" — আজকের পাঠ ঘোষণা (উপরে আলাদা টেক্সট বক্সে "পাঠ শিরোনামঃ-", তার নিচে body-তে মূল পাঠ শিরোনাম বড় রঙিন বক্সে, তার নিচে subtitle-এ "চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!")
    - stageIcon: "/allicon/slidetitle_icons/icon_lesson_decleration.webp"
 ৭. stage: "practice_question" — অনুশীলন — মূল প্রশ্ন (questions) [বাধ্যতামূলক]
    - stageIcon: "/allicon/mathbook_icon/04_question_map.png"
@@ -1557,12 +1570,11 @@ export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ�
    - stageIcon: "/allicon/slidetitle_icons/icon_assisment.webp"
 ১৫. stage: "homework" — বাড়ির কাজ (homework)
    - stageIcon: "/allicon/slidetitle_icons/icon_homw_work.webp"
-১৬. stage: "thank_you" — ধন্যবাদ ও সমাপ্তি (body)
+১৬. stage: "thank_you" — ধন্যবাদ ও সমাপ্তি (কেন্দ্রে ধন্যবাদ ছবি ও সমাপনী বার্তা প্রদর্শিত হবে)
    - stageIcon: "/allicon/people_icons/graduate.webp"
-   - background: { "mode": "auto", "src": "/allicon/thanks_math.png", "fit": "cover", "overlayOpacity": 0.72 }
 
-ধাপ ৪ থেকে ১৫ পর্যন্ত পাঠদান স্লাইডে সাধারণ ব্যাকগ্রাউন্ড:
-"background": { "mode": "auto", "src": "/allicon/background_math.png", "fit": "cover", "overlayOpacity": 0.86 }
+সকল স্লাইডের ডিফল্ট ব্যাকগ্রাউন্ড:
+"background": { "mode": "auto", "src": "/allicon/slide_background.png", "fit": "cover", "overlayOpacity": 0 }
 
 পাঠের বিষয়বস্তু অনুযায়ী প্রাসঙ্গিক ছবি/ভিজ্যুয়ালে (visuals[].imageUrl বা media.images[].src) নিচের রিপোজিটরি ফোল্ডারের আইকনগুলো ব্যবহার করবে (যখন পাঠের সাথে মিলে):
 - প্রাণী: "/allicon/animal_icons/" (01_giraffe.webp, 02_elephant.webp, 05_deer.webp, 06_monkey.webp, 07_lion.webp, 11_horse.webp, 14_dog.webp, 15_cat.webp, 16_rabbit.webp)

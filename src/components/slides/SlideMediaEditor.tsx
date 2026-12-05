@@ -1001,7 +1001,7 @@ export function BackgroundAndIconEditor({
             onClick={() =>
               onChangeBackground({
                 mode: "image",
-                src: effectiveBgSrc || "/allicon/background_math.png",
+                src: effectiveBgSrc || "/allicon/slide_background.png",
                 fit: effectiveFit,
                 overlayOpacity: effectiveOpacity,
               })
@@ -1100,7 +1100,7 @@ export function BackgroundAndIconEditor({
                   ? { mode: "none" }
                   : {
                       mode: "image",
-                      src: effectiveBgSrc || "/allicon/background_math.png",
+                      src: effectiveBgSrc || "/allicon/slide_background.png",
                       fit: effectiveFit,
                       overlayOpacity: effectiveOpacity,
                     };

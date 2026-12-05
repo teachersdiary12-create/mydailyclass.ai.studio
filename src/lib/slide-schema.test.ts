@@ -5,6 +5,7 @@ import {
   getDefaultStageIcon,
   mergeIntroSlides,
   migrateDeckToV2,
+  parseDeclarationDisplay,
   SLIDE_STAGES_16,
   validateDeckStages,
   validateSlideDeck,
@@ -153,29 +154,45 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     expect(emptySlides.ok).toBe(false);
   });
 
-  it("assigns repository stage icons and rule-based slide backgrounds by stage and subject", () => {
+  it("assigns repository stage icons and uniform slide_background across all slides", () => {
     const deck = createSampleDeck({ subjectName: "আমার বাংলা বই" });
     expect(deck.slides[0]?.stageIcon).toBe(getDefaultStageIcon("greeting"));
-    expect(deck.slides[0]?.background?.src).toBe("/allicon/welcome-math.jpg");
-    expect(deck.slides[1]?.background?.src).toBe(
-      "/allicon/Bengali Teacher Profile and Lesson Banner.png",
-    );
-    expect(deck.slides[14]?.background?.src).toBe("/allicon/thanks_math.png");
+    expect(deck.slides[0]?.background?.src).toBe("/allicon/slide_background.png");
+    expect(deck.slides[0]?.background?.overlayOpacity).toBe(0);
+    expect(deck.slides[1]?.background?.src).toBe("/allicon/slide_background.png");
+    expect(deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
 
     expect(getDefaultStageBackground("teacher_intro", "প্রাথমিক গণিত").src).toBe(
-      "/allicon/profile and Lesson Introduction.png",
+      "/allicon/slide_background.png",
     );
     expect(getDefaultStageBackground("outcomes", "প্রাথমিক গণিত").src).toBe(
-      "/allicon/background_math.png",
+      "/allicon/slide_background.png",
+    );
+    expect(getDefaultStageBackground("thank_you", "আমার বাংলা বই").src).toBe(
+      "/allicon/slide_background.png",
     );
 
-    const revalidated = validateSlideDeck(JSON.stringify(deck));
+    const legacyDeck = {
+      ...deck,
+      slides: deck.slides.map((s) => ({
+        ...s,
+        background: {
+          mode: "auto",
+          src: "/allicon/background_math.png",
+          fit: "cover",
+          overlayOpacity: 0.86,
+        },
+      })),
+    };
+
+    const revalidated = validateSlideDeck(JSON.stringify(legacyDeck));
     expect(revalidated.ok).toBe(true);
     if (revalidated.ok) {
       expect(revalidated.deck.slides[2]?.stageIcon).toBe(
         "/allicon/slidetitle_icons/icon-learning_outcome.webp",
       );
-      expect(revalidated.deck.slides[14]?.background?.src).toBe("/allicon/thanks_math.png");
+      expect(revalidated.deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
+      expect(revalidated.deck.slides[14]?.background?.overlayOpacity).toBe(0);
     }
   });
 
@@ -227,20 +244,38 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
   });
 
   it("applies default colored textBoxStyle and adapts declaration text for non-letter topics", () => {
+    const defaultDeck = createSampleDeck();
+    const defaultDeclaration = defaultDeck.slides.find((s) => s.stage === "declaration");
+    expect(defaultDeclaration?.focusSymbol).toBeUndefined();
+    expect(defaultDeclaration?.title).toBe("আজকের পাঠ ঘোষণা");
+    expect(defaultDeclaration?.body).toBe("ছোটো - বড় তুলনা।");
+    expect(defaultDeclaration?.subtitle).toBe("চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!");
+
     const mathDeck = createSampleDeck({
       className: "প্রথম",
       subjectName: "প্রাথমিক গণিত",
       chapterName: "তুলনা করি",
       periodLabel: "পিরিয়ড ১",
-      periodTitle: "কম-বেশি তুলনা",
+      periodTitle: "আজকের পাঠ: কম-বেশি তুলনা",
     });
 
     const declaration = mathDeck.slides.find((s) => s.stage === "declaration");
     expect(declaration?.focusSymbol).toBeUndefined();
-    expect(declaration?.body).toContain("কম-বেশি তুলনা");
+    expect(declaration?.body).toBe("কম-বেশি তুলনা।");
+    expect(declaration?.body).not.toContain("আজকের পাঠ:");
     expect(declaration?.body).not.toContain("‘ক’ বর্ণ");
     expect(declaration?.textBoxStyle?.backgroundColor).toBe("#fef3c7");
-    expect(declaration?.textBoxStyle?.fontSize).toBe(30);
+    expect(declaration?.textBoxStyle?.fontSize).toBe(34);
+
+    const parsed = parseDeclarationDisplay(
+      {
+        body: "আজকের পাঠ: পাঠ শিরোনামঃ- ছোটো - বড় তুলনা। চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!",
+      },
+      mathDeck,
+    );
+    expect(parsed.labelBox).toBe("পাঠ শিরোনামঃ-");
+    expect(parsed.lessonTitle).toBe("ছোটো - বড় তুলনা।");
+    expect(parsed.encouragement).toBe("চলো সবাই মিলে ‘ক’ বর্ণটি চিনি, বলি ও লিখি!");
 
     const customDeck = {
       ...mathDeck,

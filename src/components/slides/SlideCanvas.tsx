@@ -33,10 +33,11 @@ export function SlideCanvas({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
-  const bgSrc =
-    background && background.mode !== "none" && background.src
-      ? getIconImagePath(background.src)
-      : "";
+  const rawBgSrc = background && background.mode !== "none" && background.src ? background.src : "";
+  const normalizedBg = rawBgSrc.includes("background_math.png")
+    ? "/allicon/slide_background.png"
+    : rawBgSrc;
+  const bgSrc = normalizedBg ? getIconImagePath(normalizedBg) : "";
 
   useEffect(() => {
     setImgFailed(false);
@@ -57,8 +58,16 @@ export function SlideCanvas({
     return () => ro?.disconnect();
   }, [children, fullscreen, onOverflowChange]);
 
-  const fitClass = background?.fit === "contain" ? "object-contain" : "object-cover";
-  const overlayCls = resolveOverlayClass(background?.overlayOpacity);
+  const isSlideFrame = Boolean(bgSrc && bgSrc.includes("slide_background.png"));
+  const fitClass =
+    background?.fit === "contain"
+      ? "object-contain"
+      : isSlideFrame
+        ? "object-fill"
+        : "object-cover";
+  const effectiveOpacity =
+    isSlideFrame && background?.mode === "auto" ? 0 : background?.overlayOpacity;
+  const overlayCls = resolveOverlayClass(effectiveOpacity);
 
   return (
     <div
@@ -82,7 +91,11 @@ export function SlideCanvas({
 
       <div
         ref={scrollRef}
-        className="relative z-10 flex h-full w-full flex-col justify-between overflow-y-auto p-4 sm:p-6 md:p-8"
+        className={`relative z-10 flex h-full w-full flex-col justify-between overflow-y-auto ${
+          isSlideFrame
+            ? "px-5 pt-5 pb-9 sm:px-9 sm:pt-7 sm:pb-12 md:px-12 md:pt-8 md:pb-14"
+            : "p-4 sm:p-6 md:p-8"
+        }`}
       >
         {children}
       </div>

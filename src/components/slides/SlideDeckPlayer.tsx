@@ -20,6 +20,7 @@ import {
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
+  parseDeclarationDisplay,
   type LessonSlideDeck,
   type SlideBackground,
   type SlideItem,
@@ -335,7 +336,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
               {slide.title}
             </h2>
-            {slide.subtitle && (
+            {slide.subtitle && slide.stage !== "declaration" && (
               <p className="text-sm font-semibold text-muted-foreground sm:text-base">
                 {slide.subtitle}
               </p>
@@ -354,14 +355,31 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
         }`}
       >
         <div className="space-y-4">
-          {/* Greeting / Thank You */}
+          {/* Greeting / Thank You centered inside slide_background */}
           {(slide.stage === "greeting" || slide.stage === "thank_you") && (
-            <div className="rounded-2xl border-2 border-primary/30 bg-primary/10 p-5 text-center space-y-2.5">
-              <div className="animate-bob text-5xl sm:text-6xl">
-                {slide.emoji || (slide.stage === "thank_you" ? "🙏" : "🌺")}
-              </div>
+            <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-3xl border-2 border-primary/30 bg-card/95 p-3.5 text-center shadow-pop sm:p-5">
+              {combinedImages.length === 0 && (
+                <div className="aspect-video w-full max-w-[320px] overflow-hidden rounded-2xl border-2 border-primary/35 bg-card shadow-sm sm:max-w-[390px] lg:max-w-[440px]">
+                  <img
+                    src={
+                      slide.stage === "thank_you"
+                        ? "/allicon/thanks_math.png"
+                        : "/allicon/welcome-math.jpg"
+                    }
+                    alt={slide.stage === "thank_you" ? "ধন্যবাদ" : "স্বাগতম"}
+                    className="h-full w-full object-contain"
+                  />
+                </div>
+              )}
+              {combinedImages.length > 0 && (
+                <div className="animate-bob text-4xl sm:text-5xl">
+                  {slide.emoji || (slide.stage === "thank_you" ? "🙏" : "🌺")}
+                </div>
+              )}
               {slide.body && (
-                <p className="text-lg font-bold leading-relaxed sm:text-xl">{slide.body}</p>
+                <p className="max-w-lg text-sm font-bold leading-relaxed text-foreground sm:text-base">
+                  {slide.body}
+                </p>
               )}
             </div>
           )}
@@ -562,8 +580,33 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             </button>
           )}
 
+          {slide.stage === "declaration" &&
+            (() => {
+              const decl = parseDeclarationDisplay(slide, deck);
+              const box = slide.textBoxStyle ?? DEFAULT_DECLARATION_TEXTBOX_STYLE;
+              return (
+                <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center space-y-4 py-1 text-center">
+                  {/* Separate bold middle-aligned label text box */}
+                  <div className="flex w-full justify-center">
+                    <div className="inline-flex items-center justify-center rounded-2xl border-2 border-primary/50 bg-card/95 px-6 py-2.5 text-center font-display text-xl font-extrabold text-primary shadow-sm sm:text-2xl">
+                      {decl.labelBox}
+                    </div>
+                  </div>
+
+                  {/* Main lesson title inside large bold adjustable colored text box */}
+                  <StyledTextBox text={decl.lessonTitle} box={box} />
+
+                  {/* Smaller centered encouragement line underneath */}
+                  <p className="max-w-2xl text-center text-sm font-semibold text-foreground/85 sm:text-base">
+                    {decl.encouragement}
+                  </p>
+                </div>
+              );
+            })()}
+
           {slide.body &&
-            (slide.stage === "declaration" || Boolean(slide.textBoxStyle)) &&
+            slide.stage !== "declaration" &&
+            Boolean(slide.textBoxStyle) &&
             slide.stage !== "greeting" &&
             slide.stage !== "thank_you" &&
             slide.stage !== "intro" &&

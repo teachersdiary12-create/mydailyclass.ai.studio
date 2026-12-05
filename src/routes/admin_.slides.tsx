@@ -32,6 +32,7 @@ import {
   getStagePreset,
   mergeIntroSlides,
   migrateDeckToV2,
+  parseDeclarationDisplay,
   renumberSlides,
   SLIDE_AI_PROMPT,
   SLIDE_STAGE_OPTIONS,
@@ -446,6 +447,16 @@ function SlidesAdminPage() {
             textbookPage: currentPeriod?.tb || undefined,
           }
         : {};
+    const declSeed: Partial<SlideItem> =
+      stageId === "declaration"
+        ? {
+            title: "আজকের পাঠ ঘোষণা",
+            subtitle: "চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!",
+            body: (currentPeriod?.title || "ছোটো - বড় তুলনা।").trim(),
+            textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE, fontSize: 34 },
+            speechText: `পাঠ শিরোনাম: ${currentPeriod?.title || "ছোটো - বড় তুলনা।"} চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!`,
+          }
+        : {};
     const newSlide: SlideItem = {
       slideNumber: baseDeck.slides.length + 1,
       stepNumber: preset.stepNumber,
@@ -455,13 +466,11 @@ function SlidesAdminPage() {
       stageIcon: getDefaultStageIcon(preset.stage),
       title: preset.defaultTitle,
       body: "",
-      ...(stageId === "declaration"
-        ? { textBoxStyle: { ...DEFAULT_DECLARATION_TEXTBOX_STYLE } }
-        : {}),
       speechText: preset.defaultTitle,
       background: getDefaultStageBackground(preset.stage, subj?.name),
       media: { images: [], video: null },
       ...introSeed,
+      ...declSeed,
     };
 
     const nextSlides = renumberSlides([...baseDeck.slides, newSlide]);
@@ -1315,10 +1324,17 @@ function SlidesAdminPage() {
                         )}
 
                         <label className="block space-y-1 text-xs font-bold">
-                          <span>মূল বিবরণ / বার্তা (Body)</span>
+                          <span>
+                            {activeSlide.stage === "declaration"
+                              ? "মূল পাঠ শিরোনাম (যেমন: ছোটো - বড় তুলনা।)"
+                              : "মূল বিবরণ / বার্তা (Body)"}
+                          </span>
                           <textarea
-                            rows={3}
+                            rows={activeSlide.stage === "declaration" ? 2 : 3}
                             className={inp}
+                            placeholder={
+                              activeSlide.stage === "declaration" ? "ছোটো - বড় তুলনা।" : undefined
+                            }
                             value={activeSlide.body ?? ""}
                             onChange={(e) =>
                               updateSlideInDeck(safeSlideIdx, {
@@ -1327,6 +1343,22 @@ function SlidesAdminPage() {
                             }
                           />
                         </label>
+
+                        {activeSlide.stage === "declaration" && (
+                          <label className="block space-y-1 text-xs font-bold">
+                            <span>নিচের ছোট ফন্টের বার্তা (Subtitle)</span>
+                            <input
+                              className={inp}
+                              placeholder="চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!"
+                              value={activeSlide.subtitle ?? ""}
+                              onChange={(e) =>
+                                updateSlideInDeck(safeSlideIdx, {
+                                  subtitle: e.target.value || undefined,
+                                })
+                              }
+                            />
+                          </label>
+                        )}
 
                         {/* Adjustable Colored Text Box Controls (Default active for declaration, toggleable on other stages) */}
                         {activeSlide.stage !== "greeting" &&
@@ -1558,10 +1590,22 @@ function SlidesAdminPage() {
                                 </div>
 
                                 {/* Live Preview of the Adjustable Colored Text Box */}
-                                <div className="space-y-1 rounded-xl bg-muted/30 p-3">
+                                <div className="space-y-2 rounded-xl bg-muted/30 p-3">
                                   <span className="block text-[11px] font-bold text-muted-foreground">
                                     বক্সের তাৎক্ষণিক প্রিভিউ:
                                   </span>
+                                  {activeSlide.stage === "declaration" && (
+                                    <div className="flex justify-center">
+                                      <div className="inline-flex items-center justify-center rounded-xl border-2 border-primary/50 bg-card px-4 py-1.5 text-center font-display text-sm font-extrabold text-primary shadow-sm">
+                                        {
+                                          parseDeclarationDisplay(
+                                            activeSlide,
+                                            previewDeck ?? undefined,
+                                          ).labelBox
+                                        }
+                                      </div>
+                                    </div>
+                                  )}
                                   <div className="flex w-full justify-center">
                                     <div
                                       className="rounded-3xl border-3 shadow-sm transition-all"
@@ -1582,10 +1626,24 @@ function SlidesAdminPage() {
                                               : 800,
                                       }}
                                     >
-                                      {activeSlide.body ||
-                                        "আজকের পাঠ: এখানে আপনার মূল বার্তা দেখাবে।"}
+                                      {activeSlide.stage === "declaration"
+                                        ? parseDeclarationDisplay(
+                                            activeSlide,
+                                            previewDeck ?? undefined,
+                                          ).lessonTitle
+                                        : activeSlide.body || "এখানে আপনার মূল বার্তা দেখাবে।"}
                                     </div>
                                   </div>
+                                  {activeSlide.stage === "declaration" && (
+                                    <p className="text-center text-xs font-semibold text-muted-foreground">
+                                      {
+                                        parseDeclarationDisplay(
+                                          activeSlide,
+                                          previewDeck ?? undefined,
+                                        ).encouragement
+                                      }
+                                    </p>
+                                  )}
                                 </div>
                               </div>
                             );
