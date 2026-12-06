@@ -4,10 +4,10 @@ import type { SlideMediaImage, SlideMediaVideo } from "@/lib/slide-schema";
 import { buildSafeYouTubeEmbedUrl } from "@/lib/youtube";
 
 const SIZE_CLASSES: Record<NonNullable<SlideMediaImage["size"]>, string> = {
-  sm: "max-h-28",
-  md: "max-h-44",
-  lg: "max-h-60",
-  full: "max-h-72 w-full",
+  sm: "max-h-24",
+  md: "max-h-36",
+  lg: "max-h-48",
+  full: "max-h-56 w-full",
 };
 
 export function SlideImageGallery({ images }: { images: SlideMediaImage[] }) {
@@ -20,7 +20,7 @@ export function SlideImageGallery({ images }: { images: SlideMediaImage[] }) {
     <div
       className={
         isMulti
-          ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+          ? "grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
           : `flex ${
               firstPos === "left"
                 ? "justify-start"
@@ -36,7 +36,7 @@ export function SlideImageGallery({ images }: { images: SlideMediaImage[] }) {
         return (
           <figure
             key={img.id}
-            className="overflow-hidden rounded-2xl border-2 border-border bg-muted/20 p-2 text-center"
+            className="overflow-hidden rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2 text-center text-[#0F172A] shadow-sm"
           >
             <IconImage
               imagePath={img.src}
@@ -45,7 +45,7 @@ export function SlideImageGallery({ images }: { images: SlideMediaImage[] }) {
               className={`mx-auto rounded-xl ${sizeCls} ${fitCls}`}
             />
             {img.caption && (
-              <figcaption className="mt-1.5 text-xs font-semibold text-muted-foreground">
+              <figcaption className="mt-1 text-[clamp(0.75rem,0.95vw,0.88rem)] font-bold text-[#0F172A]">
                 {img.caption}
               </figcaption>
             )}
@@ -63,7 +63,7 @@ export function SlideVideoEmbed({ video }: { video: SlideMediaVideo }) {
 
   if (!safeEmbedUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-2xl border-2 border-destructive/40 bg-destructive/10 p-4 text-sm font-semibold text-destructive">
+      <div className="flex items-center gap-2 rounded-2xl border-2 border-[#B91C1C] bg-[#EF4444] p-3 text-sm font-bold text-white">
         <AlertTriangle className="h-5 w-5 shrink-0" />
         <span>নিরাপত্তার কারণে এই ভিডিও লিংকটি প্রদর্শন করা সম্ভব নয়।</span>
       </div>
@@ -73,9 +73,9 @@ export function SlideVideoEmbed({ video }: { video: SlideMediaVideo }) {
   const ratioClass = video.aspectRatio === "4:3" ? "aspect-[4/3]" : "aspect-video";
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-1.5">
+    <div className="mx-auto w-full max-w-lg space-y-1">
       <div
-        className={`overflow-hidden rounded-2xl border-2 border-border bg-black shadow-sm ${ratioClass}`}
+        className={`overflow-hidden rounded-2xl border-2 border-slate-200 bg-black shadow-sm ${ratioClass}`}
       >
         <iframe
           src={safeEmbedUrl}
@@ -88,7 +88,7 @@ export function SlideVideoEmbed({ video }: { video: SlideMediaVideo }) {
         />
       </div>
       {video.title && (
-        <p className="flex items-center justify-center gap-1.5 text-xs font-bold text-muted-foreground">
+        <p className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/96 px-3 py-1 text-[clamp(0.75rem,0.95vw,0.88rem)] font-bold text-[#0F172A]">
           <Video className="h-3.5 w-3.5 text-primary" />
           <span>{video.title}</span>
         </p>

@@ -10,18 +10,18 @@ export type SlideCanvasProps = {
 };
 
 function resolveOverlayClass(opacity?: number): string {
-  const val = opacity ?? 0.82;
+  const val = opacity ?? 0;
   if (val <= 0.05) return "bg-transparent";
-  if (val <= 0.2) return "bg-card/15";
-  if (val <= 0.35) return "bg-card/30";
-  if (val <= 0.55) return "bg-card/50";
-  if (val <= 0.68) return "bg-card/65";
-  if (val <= 0.76) return "bg-card/75";
-  if (val <= 0.83) return "bg-card/80";
-  if (val <= 0.88) return "bg-card/85";
-  if (val <= 0.93) return "bg-card/90";
-  if (val <= 0.98) return "bg-card/95";
-  return "bg-card";
+  if (val <= 0.2) return "bg-white/15";
+  if (val <= 0.35) return "bg-white/30";
+  if (val <= 0.55) return "bg-white/50";
+  if (val <= 0.68) return "bg-white/65";
+  if (val <= 0.76) return "bg-white/75";
+  if (val <= 0.83) return "bg-white/80";
+  if (val <= 0.88) return "bg-white/85";
+  if (val <= 0.93) return "bg-white/90";
+  if (val <= 0.98) return "bg-white/95";
+  return "bg-white";
 }
 
 export function SlideCanvas({
@@ -33,11 +33,17 @@ export function SlideCanvas({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
-  const rawBgSrc = background && background.mode !== "none" && background.src ? background.src : "";
+  const rawBgSrc =
+    background && background.mode !== "none" && background.src
+      ? background.src
+      : "/allicon/slide_background.png";
   const normalizedBg = rawBgSrc.includes("background_math.png")
     ? "/allicon/slide_background.png"
     : rawBgSrc;
-  const bgSrc = normalizedBg ? getIconImagePath(normalizedBg) : "";
+  const bgSrc = getIconImagePath(normalizedBg || "/allicon/slide_background.png");
+  const isCustomBg = Boolean(
+    background && background.mode === "image" && bgSrc && !bgSrc.includes("slide_background.png"),
+  );
 
   useEffect(() => {
     setImgFailed(false);
@@ -58,32 +64,22 @@ export function SlideCanvas({
     return () => ro?.disconnect();
   }, [children, fullscreen, onOverflowChange]);
 
-  const isSlideFrame = Boolean(bgSrc && bgSrc.includes("slide_background.png"));
-  const fitClass =
-    background?.fit === "contain"
-      ? "object-contain"
-      : isSlideFrame
-        ? "object-fill"
-        : "object-cover";
-  const effectiveOpacity =
-    isSlideFrame && background?.mode === "auto" ? 0 : background?.overlayOpacity;
+  const effectiveOpacity = isCustomBg ? (background?.overlayOpacity ?? 0.2) : 0;
   const overlayCls = resolveOverlayClass(effectiveOpacity);
 
   return (
     <div
-      className={`slide-canvas card-play relative flex flex-col justify-between overflow-hidden bg-card shadow-pop ${
-        fullscreen
-          ? "max-w-[min(96vw,calc((100vh-7.5rem)*16/9))]! border-primary/40"
-          : "min-h-[300px] sm:min-h-[380px]"
+      className={`ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop ${
+        fullscreen ? "max-w-[min(96vw,calc((100vh-7.5rem)*16/9))]! border-primary/50" : ""
       }`}
     >
-      {bgSrc && !imgFailed && (
+      {isCustomBg && !imgFailed && (
         <div className="pointer-events-none absolute inset-0 z-0 select-none" aria-hidden>
           <img
             src={bgSrc}
             alt=""
             onError={() => setImgFailed(true)}
-            className={`h-full w-full ${fitClass}`}
+            className="h-full w-full object-fill"
           />
           <div className={`absolute inset-0 ${overlayCls}`} />
         </div>
@@ -91,11 +87,7 @@ export function SlideCanvas({
 
       <div
         ref={scrollRef}
-        className={`relative z-10 flex h-full w-full flex-col justify-between overflow-y-auto ${
-          isSlideFrame
-            ? "px-5 pt-5 pb-9 sm:px-9 sm:pt-7 sm:pb-12 md:px-12 md:pt-8 md:pb-14"
-            : "p-4 sm:p-6 md:p-8"
-        }`}
+        className="relative z-10 flex h-full w-full flex-col justify-between overflow-hidden"
       >
         {children}
       </div>

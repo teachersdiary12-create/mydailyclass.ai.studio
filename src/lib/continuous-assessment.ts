@@ -417,6 +417,7 @@ export type CaLessonConfig = {
   subjectName: string;
   chapterName: string;
   lessonTitle: string;
+  slideBackground?: string | undefined;
   task_1: CaWrittenItemConfig;
   task_2: CaWrittenItemConfig;
   item_3: CaWrittenItemConfig;
@@ -1614,6 +1615,7 @@ export function validateCaLessonConfigDetailed(
         strVal(r["chapterName"]) ||
         fallbackMeta?.chapterName ||
         "নির্ধারিত পাঠ",
+      slideBackground: strVal(r["slideBackground"]) || "/allicon/slide_background.png",
       task_1,
       task_2,
       item_3,

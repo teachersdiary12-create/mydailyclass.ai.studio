@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { CheckCircle2, RotateCcw, Sparkles, Volume2, X } from "lucide-react";
 import { Stars } from "@/components/play/ui";
 import { toBn } from "@/lib/assessment-data";
 import {
@@ -67,6 +67,9 @@ function normalizeWords(text: string): string[] {
   return text.trim().split(/\s+/).filter(Boolean);
 }
 
+const BRIGHT_CARD_CLS =
+  "rounded-2xl border-2 border-slate-200/95 bg-white/96 text-[#0F172A] shadow-sm";
+
 export function CaInteractiveStage({
   subjectName,
   itemSpec,
@@ -94,7 +97,6 @@ export function CaInteractiveStage({
   const [celebrating, setCelebrating] = useState(false);
   const [hintMsg, setHintMsg] = useState<string | null>(null);
 
-  // Reset stage state cleanly when slide/item changes
   useEffect(() => {
     setStepIdx(0);
     setSelectedChoices(items.map(() => null));
@@ -112,7 +114,6 @@ export function CaInteractiveStage({
 
   const stageImg = resolveCaWebpAsset(currentItem?.image || interactive.image, fallbackAsset);
 
-  // Sentence builder tile pool (either explicit options or split words from correctSentence)
   const sentenceTiles = useMemo(() => {
     if (gameType !== "sentence_builder" || !currentItem) return [];
     const baseTokens =
@@ -122,7 +123,6 @@ export function CaInteractiveStage({
           ? normalizeWords(currentItem.correctSentence)
           : [];
     if (baseTokens.length <= 1) return baseTokens;
-    // Shuffle when building a sentence out of words; keep order if sentence-level options with correctIndex
     const hasSentenceChoices =
       typeof currentItem.correctIndex === "number" && !currentItem.correctSentence;
     return hasSentenceChoices
@@ -136,7 +136,6 @@ export function CaInteractiveStage({
     speak(clean, lang);
   };
 
-  // Empty-items safe one-tap self-complete fallback (never renders blank or blocks scoring)
   const handleOneTapComplete = async (summaryLabel: string, oralConfirmed = false) => {
     setCelebrating(true);
     setHintMsg(null);
@@ -151,7 +150,6 @@ export function CaInteractiveStage({
     });
   };
 
-  // Handler for choice-based games (dialogue_match, tap_choice, counting_match, or option-mode sentence_builder)
   const handleSelectChoice = async (optIdx: number) => {
     if (!currentItem) return;
     const nextChoices = [...selectedChoices];
@@ -196,7 +194,6 @@ export function CaInteractiveStage({
     }
   };
 
-  // Handler for word-tile assembly in sentence_builder
   const handlePickTile = async (tileIdx: number) => {
     if (!currentItem || pickedTileIndices.includes(tileIdx)) return;
     const nextPicked = [...pickedTileIndices, tileIdx];
@@ -245,7 +242,6 @@ export function CaInteractiveStage({
     }
   };
 
-  // Handler for Category 3: creative_sorting
   const handleToggleSortItem = async (itemKey: string) => {
     const next = new Set(sortingSelected);
     if (next.has(itemKey)) next.delete(itemKey);
@@ -289,20 +285,22 @@ export function CaInteractiveStage({
   if (items.length === 0) {
     const lineToSpeak = interactive.title || wCfg.workTitle || wCfg.instruction;
     return (
-      <div className="flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-hidden rounded-2xl border-2 border-primary/20 bg-card/85 p-4 text-center">
+      <div
+        className={`flex h-full min-h-0 flex-col items-center justify-center gap-3 overflow-hidden p-4 text-center ${BRIGHT_CARD_CLS}`}
+      >
         <img
           src={stageImg}
           alt={interactive.title || wCfg.workTitle}
-          className="h-24 w-24 object-contain drop-shadow-sm sm:h-28 sm:w-28"
+          className="h-20 w-20 object-contain drop-shadow-sm sm:h-24 sm:w-24"
           onError={(e) => {
             e.currentTarget.src = "/allicon/slidetitle_icons/icon_excersize.webp";
           }}
         />
-        <div className="max-w-xl space-y-1">
-          <p className="font-display text-lg font-extrabold text-foreground sm:text-xl">
+        <div className="max-w-2xl space-y-1">
+          <p className="font-display text-[clamp(1.35rem,2.4vw,2rem)] leading-tight font-bold text-[#0F172A]">
             {interactive.title || wCfg.workTitle}
           </p>
-          <p className="line-clamp-2 text-xs font-semibold text-muted-foreground sm:text-sm">
+          <p className="line-clamp-2 text-[clamp(0.875rem,1.2vw,1.05rem)] font-semibold text-[#0F172A]">
             {wCfg.instruction}
           </p>
         </div>
@@ -310,7 +308,7 @@ export function CaInteractiveStage({
           <button
             type="button"
             onClick={() => triggerSpeak(lineToSpeak)}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-sky px-4 py-2 text-sm font-extrabold text-sky-foreground shadow-pop transition active:translate-y-0.5"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl border-2 border-slate-300 bg-[#FFFBEB] px-4 py-2 text-[clamp(0.875rem,1.15vw,1rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-amber-100 active:translate-y-0.5"
           >
             <Volume2 className="h-4 w-4" />
             {isEnglish ? "Listen" : "শুনুন"}
@@ -324,15 +322,15 @@ export function CaInteractiveStage({
                 true,
               )
             }
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2 text-sm font-extrabold text-primary-foreground shadow-pop-primary transition active:translate-y-0.5 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl bg-[#22C55E] px-5 py-2 text-[clamp(0.875rem,1.15vw,1rem)] font-bold text-white shadow-sm transition hover:brightness-95 active:translate-y-0.5 disabled:opacity-50"
           >
             <Sparkles className="h-4 w-4" />
             {isEnglish ? "I said it clearly 🌟" : "আমি স্পষ্টভাবে বলেছি 🌟"}
           </button>
         </div>
         {(celebrating || earnedScore !== null) && (
-          <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-900">
-            <Stars n={3} size={18} />
+          <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#15803D] bg-[#22C55E] px-3 py-1 text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold text-white">
+            <Stars n={3} size={17} />
             <span>
               {isEnglish
                 ? `Score awarded: ${earnedScore ?? itemSpec.maxMarks}/${itemSpec.maxMarks}`
@@ -345,12 +343,12 @@ export function CaInteractiveStage({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden">
       {/* Compact Game Top Strip: Step Switcher + Listen + Score Celebration */}
-      <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-2xl border border-primary/20 bg-card/85 px-3 py-1.5">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3.5 py-1.5 text-[#0F172A] shadow-sm">
+        <div className="flex items-center gap-2.5">
           {interactive.title && (
-            <span className="truncate font-display text-sm font-extrabold text-primary sm:text-base">
+            <span className="truncate font-display text-[clamp(0.92rem,1.25vw,1.12rem)] font-bold text-[#0F172A]">
               {interactive.title}
             </span>
           )}
@@ -372,12 +370,12 @@ export function CaInteractiveStage({
                       setPickedTileIndices([]);
                       setHintMsg(null);
                     }}
-                    className={`h-7 min-w-[28px] rounded-lg px-2 text-xs font-extrabold transition tabular-nums ${
+                    className={`h-7 min-w-[28px] rounded-lg border px-2 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold transition tabular-nums ${
                       idx === safeStep
-                        ? "bg-primary text-primary-foreground shadow-sm"
+                        ? "border-slate-900 bg-slate-900 text-white shadow-sm"
                         : isDone
-                          ? "bg-emerald-100 text-emerald-900 border border-emerald-400"
-                          : "bg-muted text-muted-foreground hover:bg-muted/80"
+                          ? "border-[#15803D] bg-[#22C55E] text-white"
+                          : "border-slate-300 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100"
                     }`}
                   >
                     {isEnglish ? idx + 1 : toBn(idx + 1)}
@@ -390,8 +388,8 @@ export function CaInteractiveStage({
 
         <div className="flex items-center gap-2">
           {(celebrating || earnedScore !== null) && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-50 px-2.5 py-1 text-xs font-extrabold text-emerald-900">
-              <Stars n={3} size={15} />
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#15803D] bg-[#22C55E] px-2.5 py-0.5 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold text-white tabular-nums">
+              <Stars n={3} size={14} />
               {formatCaMarkBn(earnedScore ?? itemSpec.maxMarks)}/{formatCaMarkBn(itemSpec.maxMarks)}
             </span>
           )}
@@ -408,7 +406,7 @@ export function CaInteractiveStage({
                 wCfg.instruction;
               triggerSpeak(speakTxt);
             }}
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-sky px-3 text-xs font-extrabold text-sky-foreground shadow-sm transition active:translate-y-0.5"
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-slate-300 bg-[#FFFBEB] px-3 text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-amber-100 active:translate-y-0.5"
           >
             <Volume2 className="h-3.5 w-3.5" />
             {isEnglish ? "Listen 🔊" : "শুনুন 🔊"}
@@ -416,29 +414,31 @@ export function CaInteractiveStage({
         </div>
       </div>
 
-      {/* Main Interactive Body — Strictly sized to fit remaining 16:9 height with ZERO scrolling */}
+      {/* Main Interactive Body — Strictly sized inside 1cm safe frame with ZERO scrolling */}
       <div className="min-h-0 flex-1 overflow-hidden">
         {/* 1. DIALOGUE MATCH (Category 1: Language) */}
         {gameType === "dialogue_match" && currentItem && (
           <div className="grid h-full min-h-0 grid-cols-1 gap-3 md:grid-cols-12">
             {/* Character / Prompt Visual Card */}
-            <div className="flex min-h-0 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-primary/25 bg-card/90 p-3 text-center md:col-span-5">
+            <div
+              className={`flex min-h-0 flex-col items-center justify-center gap-2 p-3 text-center md:col-span-5 ${BRIGHT_CARD_CLS}`}
+            >
               <img
                 src={stageImg}
                 alt={currentItem.prompt || "Dialogue"}
-                className="h-20 w-20 object-contain drop-shadow-sm sm:h-24 sm:w-24"
+                className="h-16 w-16 object-contain drop-shadow-sm sm:h-20 sm:w-20"
                 onError={(e) => {
                   e.currentTarget.src = "/allicon/people_icons/communication.webp";
                 }}
               />
-              <p className="line-clamp-3 font-display text-base font-extrabold leading-snug text-foreground sm:text-lg">
+              <p className="line-clamp-3 font-display text-[clamp(1.35rem,2.4vw,2rem)] leading-tight font-bold text-[#0F172A]">
                 {currentItem.speechText || currentItem.prompt || currentItem.question}
               </p>
             </div>
 
             {/* Reply Cards */}
             <div className="flex min-h-0 flex-col justify-center gap-2 md:col-span-7">
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 {(currentItem.options ?? []).slice(0, 4).map((opt, idx) => {
                   const picked = selectedChoices[safeStep] === idx;
                   const isCorrect =
@@ -451,37 +451,38 @@ export function CaInteractiveStage({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleSelectChoice(idx)}
-                      className={`flex min-h-[60px] items-center gap-2.5 rounded-2xl border-3 p-3 text-left transition active:translate-y-0.5 ${
+                      className={`flex min-h-[60px] items-center gap-2.5 rounded-2xl border-2 p-3 text-left shadow-sm transition active:translate-y-0.5 ${
                         picked && isCorrect
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-950 ring-3 ring-emerald-500/25"
+                          ? "border-[#15803D] bg-[#22C55E] text-white"
                           : picked
-                            ? "border-rose-500 bg-rose-50 text-rose-950"
-                            : "border-border bg-card hover:border-primary/60"
+                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                            : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                       }`}
                     >
                       <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-base font-extrabold ${
-                          picked && isCorrect
-                            ? "bg-emerald-600 text-white"
-                            : picked
-                              ? "bg-rose-500 text-white"
-                              : "bg-primary/10 text-primary"
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border font-display text-[clamp(0.95rem,1.25vw,1.1rem)] font-bold ${
+                          picked
+                            ? "border-white/40 bg-white/20 text-white"
+                            : "border-slate-300 bg-[#F8FAFC] text-[#0F172A]"
                         }`}
                       >
                         {optionLabels[idx] ?? idx + 1}
                       </span>
-                      <span className="line-clamp-2 flex-1 text-sm font-bold sm:text-base">
+                      <span className="line-clamp-2 flex-1 text-[clamp(0.95rem,1.35vw,1.18rem)] leading-snug font-bold">
                         {opt}
                       </span>
                       {picked && isCorrect && (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
                       )}
+                      {picked && !isCorrect && <X className="h-5 w-5 shrink-0 text-white" />}
                     </button>
                   );
                 })}
               </div>
               {hintMsg && (
-                <p className="text-center text-xs font-extrabold text-rose-700">{hintMsg}</p>
+                <p className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-white">
+                  {hintMsg}
+                </p>
               )}
             </div>
           </div>
@@ -489,19 +490,21 @@ export function CaInteractiveStage({
 
         {/* 2. SENTENCE BUILDER (Category 1: Language + 1-Tap Oral Self-Check) */}
         {gameType === "sentence_builder" && currentItem && (
-          <div className="flex h-full min-h-0 flex-col justify-between gap-2 rounded-2xl border-2 border-primary/25 bg-card/90 p-3">
+          <div
+            className={`flex h-full min-h-0 flex-col justify-between gap-2 p-3 ${BRIGHT_CARD_CLS}`}
+          >
             {/* Prompt + Image */}
             <div className="flex items-center gap-3">
               <img
                 src={stageImg}
                 alt="Sentence activity"
-                className="h-14 w-14 shrink-0 object-contain sm:h-16 sm:w-16"
+                className="h-12 w-12 shrink-0 object-contain sm:h-14 sm:w-14"
                 onError={(e) => {
                   e.currentTarget.src = "/allicon/people_icons/student.webp";
                 }}
               />
               <div className="min-w-0 flex-1">
-                <p className="line-clamp-2 font-display text-base font-extrabold text-foreground sm:text-lg">
+                <p className="line-clamp-2 font-display text-[clamp(1.35rem,2.4vw,2rem)] leading-tight font-bold text-[#0F172A]">
                   {currentItem.prompt ||
                     currentItem.question ||
                     (isEnglish
@@ -509,7 +512,7 @@ export function CaInteractiveStage({
                       : "নিচের শব্দগুলোতে ট্যাপ করে সঠিক বাক্য তৈরি করো:")}
                 </p>
                 {currentItem.speechText && (
-                  <p className="truncate text-xs font-semibold text-muted-foreground">
+                  <p className="truncate text-[clamp(0.85rem,1.1vw,1rem)] font-semibold text-[#0F172A]">
                     {currentItem.speechText}
                   </p>
                 )}
@@ -520,14 +523,13 @@ export function CaInteractiveStage({
                   setPickedTileIndices([]);
                   setHintMsg(null);
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-border bg-muted px-2.5 py-1.5 text-xs font-bold hover:bg-muted/80"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 bg-[#F8FAFC] px-2.5 py-1.5 text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-[#0F172A] hover:bg-slate-200"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 {isEnglish ? "Reset" : "মুছুন"}
               </button>
             </div>
 
-            {/* Option-selection mode if options with correctIndex and no correctSentence */}
             {typeof currentItem.correctIndex === "number" && !currentItem.correctSentence ? (
               <div className="grid flex-1 grid-cols-1 items-center gap-2 sm:grid-cols-2">
                 {(currentItem.options ?? []).slice(0, 4).map((opt, idx) => {
@@ -539,30 +541,39 @@ export function CaInteractiveStage({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleSelectChoice(idx)}
-                      className={`flex min-h-[56px] items-center gap-2.5 rounded-2xl border-3 p-3 text-left transition ${
+                      className={`flex min-h-[54px] items-center gap-2.5 rounded-2xl border-2 p-3 text-left shadow-sm transition ${
                         picked && isRight
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-950"
+                          ? "border-[#15803D] bg-[#22C55E] text-white"
                           : picked
-                            ? "border-rose-500 bg-rose-50 text-rose-950"
-                            : "border-border bg-card hover:border-primary/60"
+                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                            : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                       }`}
                     >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-extrabold text-primary">
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border font-bold ${
+                          picked
+                            ? "border-white/40 bg-white/20 text-white"
+                            : "border-slate-300 bg-white text-[#0F172A]"
+                        }`}
+                      >
                         {optionLabels[idx] ?? idx + 1}
                       </span>
-                      <span className="line-clamp-2 flex-1 text-sm font-bold sm:text-base">
+                      <span className="line-clamp-2 flex-1 text-[clamp(0.95rem,1.3vw,1.15rem)] font-bold">
                         {opt}
                       </span>
+                      {picked && isRight && (
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                      )}
+                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-white" />}
                     </button>
                   );
                 })}
               </div>
             ) : (
-              /* Word / Letter Tile Assembly Strip + Shuffled Tile Bank */
               <div className="flex min-h-0 flex-1 flex-col justify-center gap-2">
-                <div className="flex min-h-[50px] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 px-3 py-2">
+                <div className="flex min-h-[48px] flex-wrap items-center gap-2 rounded-2xl border-2 border-dashed border-slate-300 bg-[#F8FAFC] px-3 py-1.5">
                   {pickedTileIndices.length === 0 ? (
-                    <span className="text-xs font-bold text-muted-foreground sm:text-sm">
+                    <span className="text-[clamp(0.85rem,1.15vw,1rem)] font-bold text-slate-600">
                       {isEnglish
                         ? "Tap words below in the right order…"
                         : "নিচের শব্দে ট্যাপ করে এখানে বাক্য সাজাও…"}
@@ -575,7 +586,7 @@ export function CaInteractiveStage({
                         onClick={() =>
                           setPickedTileIndices((prev) => prev.filter((_, i) => i !== orderIdx))
                         }
-                        className="rounded-xl border-2 border-primary bg-primary px-3 py-1.5 font-display text-sm font-extrabold text-primary-foreground shadow-sm sm:text-base"
+                        className="rounded-xl border-2 border-slate-800 bg-white px-3 py-1 font-display text-[clamp(0.95rem,1.35vw,1.18rem)] font-bold text-[#0F172A] shadow-sm"
                       >
                         {sentenceTiles[tileIdx]}
                       </button>
@@ -592,10 +603,10 @@ export function CaInteractiveStage({
                         type="button"
                         disabled={used || isBusy}
                         onClick={() => void handlePickTile(idx)}
-                        className={`min-h-[42px] rounded-xl border-2 px-3.5 py-1.5 font-display text-sm font-extrabold transition sm:text-base ${
+                        className={`min-h-[40px] rounded-xl border-2 px-3.5 py-1 font-display text-[clamp(0.95rem,1.35vw,1.18rem)] font-bold transition ${
                           used
-                            ? "border-border bg-muted text-muted-foreground opacity-45"
-                            : "border-border bg-card text-foreground shadow-sm hover:border-primary active:translate-y-0.5"
+                            ? "border-slate-200 bg-slate-100 text-slate-400"
+                            : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] shadow-sm hover:border-slate-500 active:translate-y-0.5"
                         }`}
                       >
                         {token}
@@ -606,9 +617,11 @@ export function CaInteractiveStage({
               </div>
             )}
 
-            {/* One-tap Oral Self-Check Bar (Zero teacher dependency) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2">
-              <span className="text-xs font-bold text-rose-700">{hintMsg || ""}</span>
+            {/* One-tap Oral Self-Check Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
+              <span className="text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-[#B91C1C]">
+                {hintMsg || ""}
+              </span>
               <button
                 type="button"
                 disabled={isBusy}
@@ -619,7 +632,7 @@ export function CaInteractiveStage({
                     true,
                   )
                 }
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-700 active:translate-y-0.5 disabled:opacity-50 sm:text-sm"
+                className="inline-flex min-h-[38px] items-center gap-2 rounded-2xl bg-[#22C55E] px-4 py-1 text-[clamp(0.82rem,1.1vw,0.98rem)] font-bold text-white shadow-sm transition hover:brightness-95 active:translate-y-0.5 disabled:opacity-50"
               >
                 <Sparkles className="h-4 w-4" />
                 {isEnglish ? "I said it clearly 🌟" : "আমি স্পষ্টভাবে বলেছি 🌟"}
@@ -630,15 +643,17 @@ export function CaInteractiveStage({
 
         {/* 3. TAP CHOICE & COUNTING MATCH (Category 2: Mathematics) */}
         {(gameType === "tap_choice" || gameType === "counting_match") && currentItem && (
-          <div className="flex h-full min-h-0 flex-col justify-between gap-2.5 rounded-2xl border-2 border-primary/25 bg-card/90 p-3">
+          <div
+            className={`flex h-full min-h-0 flex-col justify-between gap-2 p-3 ${BRIGHT_CARD_CLS}`}
+          >
             {/* Visual Question + Object Counting Area */}
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 text-center">
-              <p className="line-clamp-2 font-display text-base font-extrabold text-foreground sm:text-xl">
+              <p className="line-clamp-2 font-display text-[clamp(1.35rem,2.4vw,2rem)] leading-tight font-bold text-[#0F172A]">
                 {currentItem.question || currentItem.prompt || interactive.title}
               </p>
 
               {gameType === "counting_match" && typeof currentItem.count === "number" ? (
-                <div className="flex max-h-[120px] flex-wrap items-center justify-center gap-2 overflow-hidden rounded-2xl border border-border bg-muted/25 px-4 py-2.5">
+                <div className="flex max-h-[110px] flex-wrap items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-slate-200 bg-[#F8FAFC] px-4 py-2">
                   {Array.from({ length: Math.min(20, currentItem.count) }).map((_, i) => (
                     <img
                       key={i}
@@ -647,7 +662,7 @@ export function CaInteractiveStage({
                         "/allicon/pet_icons/13_butterfly.webp",
                       )}
                       alt=""
-                      className="h-10 w-10 object-contain sm:h-12 sm:w-12"
+                      className="h-9 w-9 object-contain sm:h-11 sm:w-11"
                       onError={(e) => {
                         e.currentTarget.src = "/allicon/pet_icons/13_butterfly.webp";
                       }}
@@ -662,7 +677,7 @@ export function CaInteractiveStage({
                       "/allicon/infographic_shapes/puzzle_blocks.webp",
                     )}
                     alt={currentItem.question || "Visual prompt"}
-                    className="h-24 w-auto max-w-[220px] object-contain sm:h-28"
+                    className="h-20 w-auto max-w-[200px] object-contain sm:h-24"
                     onError={(e) => {
                       e.currentTarget.src = "/allicon/infographic_shapes/puzzle_blocks.webp";
                     }}
@@ -693,24 +708,27 @@ export function CaInteractiveStage({
                       type="button"
                       disabled={isBusy}
                       onClick={() => void handleSelectChoice(idx)}
-                      className={`flex min-h-[60px] items-center justify-center gap-2 rounded-2xl border-3 px-4 py-2 font-display text-lg font-extrabold transition active:translate-y-0.5 sm:text-xl ${
+                      className={`flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 px-4 py-2 font-display text-[clamp(1.05rem,1.6vw,1.35rem)] font-bold shadow-sm transition active:translate-y-0.5 ${
                         picked && isRight
-                          ? "border-emerald-600 bg-emerald-50 text-emerald-950 ring-3 ring-emerald-500/25"
+                          ? "border-[#15803D] bg-[#22C55E] text-white"
                           : picked
-                            ? "border-rose-500 bg-rose-50 text-rose-950"
-                            : "border-border bg-card text-foreground hover:border-primary/60"
+                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                            : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-500 hover:bg-white"
                       }`}
                     >
                       <span>{opt}</span>
                       {picked && isRight && (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-700" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
                       )}
+                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-white" />}
                     </button>
                   );
                 })}
               </div>
               {hintMsg && (
-                <p className="text-center text-xs font-extrabold text-rose-700">{hintMsg}</p>
+                <p className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-white">
+                  {hintMsg}
+                </p>
               )}
             </div>
           </div>
@@ -718,7 +736,9 @@ export function CaInteractiveStage({
 
         {/* 4. CREATIVE SORTING (Category 3: Science, Health, GK, Arts — Zero teacher grading) */}
         {gameType === "creative_sorting" && (
-          <div className="flex h-full min-h-0 flex-col justify-between gap-2 rounded-2xl border-2 border-primary/25 bg-card/90 p-3">
+          <div
+            className={`flex h-full min-h-0 flex-col justify-between gap-2 p-3 ${BRIGHT_CARD_CLS}`}
+          >
             {(() => {
               const sortState = scoreCaInteractiveSorting(
                 sortingSelected,
@@ -733,13 +753,13 @@ export function CaInteractiveStage({
                     : "grid-cols-3 sm:grid-cols-3";
               return (
                 <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-                    <span className="text-foreground">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-display text-[clamp(1.1rem,1.85vw,1.5rem)] leading-tight font-bold text-[#0F172A]">
                       {isEnglish
                         ? "Tap all positive / correct items below:"
                         : "সঠিক / ইতিবাচক সবগুলো ছবিতে ট্যাপ করে বাছাই করো:"}
                     </span>
-                    <span className="rounded-lg bg-primary/10 px-2.5 py-0.5 font-extrabold text-primary tabular-nums">
+                    <span className="rounded-xl border border-slate-300 bg-[#FFFBEB] px-2.5 py-0.5 text-[clamp(0.8rem,1vw,0.92rem)] font-bold text-[#0F172A] tabular-nums">
                       {isEnglish
                         ? `Selected: ${sortState.validSelected} / ${sortState.validTotal}`
                         : `সঠিক বাছাই: ${toBn(sortState.validSelected)} / ${toBn(sortState.validTotal)}টি`}
@@ -761,23 +781,23 @@ export function CaInteractiveStage({
                           type="button"
                           disabled={isBusy}
                           onClick={() => void handleToggleSortItem(itemKey)}
-                          className={`flex min-h-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-3 p-2.5 text-center transition active:translate-y-0.5 ${
+                          className={`flex min-h-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center shadow-sm transition active:translate-y-0.5 ${
                             chosen && isPositive
-                              ? "border-emerald-600 bg-emerald-50 text-emerald-950 ring-3 ring-emerald-500/20"
+                              ? "border-[#15803D] bg-[#22C55E] text-white"
                               : chosen && !isPositive
-                                ? "border-rose-500 bg-rose-50 text-rose-950 ring-2 ring-rose-400/30"
-                                : "border-border bg-card hover:border-primary/60"
+                                ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                                : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-white"
                           }`}
                         >
                           <img
                             src={cardImg}
                             alt={item.label || ""}
-                            className="h-12 w-12 object-contain sm:h-14 sm:w-14"
+                            className="h-11 w-11 object-contain sm:h-13 sm:w-13"
                             onError={(e) => {
                               e.currentTarget.src = "/allicon/slidetitle_icons/icon_excersize.webp";
                             }}
                           />
-                          <span className="line-clamp-2 text-xs font-extrabold leading-tight sm:text-sm">
+                          <span className="line-clamp-2 text-[clamp(0.88rem,1.2vw,1.08rem)] leading-tight font-bold">
                             {item.label || item.prompt || `আইটেম ${toBn(idx + 1)}`}
                           </span>
                         </button>
@@ -785,17 +805,19 @@ export function CaInteractiveStage({
                     })}
                   </div>
 
-                  <div className="flex min-h-[24px] items-center justify-center text-xs font-extrabold">
+                  <div className="flex min-h-[24px] items-center justify-center text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold">
                     {sortState.allValidSelected ? (
-                      <span className="inline-flex items-center gap-1.5 text-emerald-700">
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#15803D] bg-[#22C55E] px-3 py-0.5 text-white">
                         <CheckCircle2 className="h-4 w-4" />
                         {isEnglish
                           ? `Awesome! Full ${itemSpec.maxMarks} marks awarded automatically!`
                           : `চমৎকার! স্বয়ংক্রিয়ভাবে পূর্ণমান ${formatCaMarkBn(itemSpec.maxMarks)} নম্বর অর্জিত হয়েছে!`}
                       </span>
-                    ) : (
-                      <span className="text-rose-700">{hintMsg || ""}</span>
-                    )}
+                    ) : hintMsg ? (
+                      <span className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-0.5 text-white">
+                        {hintMsg}
+                      </span>
+                    ) : null}
                   </div>
                 </>
               );

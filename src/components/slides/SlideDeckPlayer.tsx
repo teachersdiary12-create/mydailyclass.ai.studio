@@ -33,10 +33,12 @@ function resolveSlideBackground(
   slide: SlideItem,
   deck: LessonSlideDeck,
 ): SlideBackground | undefined {
-  if (slide.background?.mode === "none") return undefined;
-  if (slide.background?.src) return slide.background;
-  if (deck.defaultBackground?.mode === "none") return undefined;
-  if (deck.defaultBackground?.src) return deck.defaultBackground;
+  if (slide.background?.mode === "image" && slide.background.src) {
+    return slide.background;
+  }
+  if (deck.defaultBackground?.mode === "image" && deck.defaultBackground.src) {
+    return deck.defaultBackground;
+  }
   const subj = deck.subjectName || deck.lessonMetadata?.subjectName;
   return getDefaultStageBackground(slide.stage, subj);
 }
@@ -105,10 +107,10 @@ function TracingBoard({ target }: { target: string }) {
   };
 
   return (
-    <div className="space-y-2">
-      <div className="relative mx-auto w-full max-w-sm overflow-hidden rounded-2xl border-3 border-dashed border-primary/50 bg-card shadow-inner">
+    <div className="space-y-1.5">
+      <div className="relative mx-auto w-full max-w-sm overflow-hidden rounded-2xl border-2 border-dashed border-slate-400 bg-white/96 shadow-sm">
         <div
-          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center font-display text-[110px] font-extrabold text-primary/15"
+          className="pointer-events-none absolute inset-0 flex select-none items-center justify-center font-display text-[96px] font-bold text-slate-300"
           aria-hidden
         >
           {target}
@@ -116,12 +118,12 @@ function TracingBoard({ target }: { target: string }) {
         <canvas
           ref={canvasRef}
           width={360}
-          height={190}
+          height={170}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          className="relative z-10 h-[175px] w-full touch-none cursor-crosshair"
+          className="relative z-10 h-[140px] w-full touch-none cursor-crosshair"
         />
       </div>
       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -134,8 +136,10 @@ function TracingBoard({ target }: { target: string }) {
             key={col}
             type="button"
             onClick={() => setPenColor(col!)}
-            className={`flex items-center gap-1.5 rounded-full border-2 px-3 py-1 text-xs font-bold ${
-              penColor === col ? "border-foreground bg-muted" : "border-border bg-card"
+            className={`flex items-center gap-1.5 rounded-xl border-2 px-3 py-1 text-[clamp(0.75rem,0.95vw,0.88rem)] font-bold ${
+              penColor === col
+                ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
+                : "border-slate-300 bg-white/96 text-[#0F172A]"
             }`}
           >
             <span className="h-3 w-3 rounded-full" style={{ background: col }} />
@@ -146,7 +150,7 @@ function TracingBoard({ target }: { target: string }) {
           type="button"
           onClick={clear}
           disabled={!hasInk}
-          className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-bold disabled:opacity-50"
+          className="inline-flex items-center gap-1 rounded-xl border-2 border-slate-300 bg-white/96 px-3 py-1 text-[clamp(0.75rem,0.95vw,0.88rem)] font-bold text-[#0F172A] disabled:opacity-50"
         >
           <RotateCcw className="h-3.5 w-3.5" /> মুছুন
         </button>
@@ -180,15 +184,15 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
   };
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+    <div className="space-y-2 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[clamp(0.88rem,1.2vw,1.08rem)] font-bold">
         <span>
           খুঁজে বের করো:{" "}
-          <span className="rounded-lg bg-primary px-2.5 py-0.5 text-lg text-primary-foreground">
+          <span className="rounded-lg border border-slate-300 bg-[#FFFBEB] px-2.5 py-0.5 text-[clamp(1rem,1.4vw,1.25rem)] font-bold text-[#0F172A]">
             {targetChar}
           </span>
         </span>
-        <span className="text-primary">
+        <span className="text-[#15803D] tabular-nums">
           পাওয়া গেছে: {toBn(foundCount)} / {toBn(totalTargets)} টি
           {totalTargets > 0 && foundCount === totalTargets ? " 🎉 দারুণ!" : ""}
         </span>
@@ -202,12 +206,12 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
               key={idx}
               type="button"
               onClick={() => tap(idx, ch)}
-              className={`tile flex h-12 items-center justify-center font-display text-2xl font-extrabold transition ${
+              className={`flex h-11 items-center justify-center rounded-xl border-2 font-display text-[clamp(1.25rem,1.9vw,1.65rem)] font-bold shadow-sm transition ${
                 isFound
-                  ? "border-primary bg-primary text-primary-foreground"
+                  ? "border-[#15803D] bg-[#22C55E] text-white"
                   : isWrong
-                    ? "border-destructive bg-destructive/20 text-destructive"
-                    : "bg-card"
+                    ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                    : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-500 hover:bg-white"
               }`}
             >
               {ch}
@@ -220,7 +224,7 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
           <button
             type="button"
             onClick={() => setPicked([])}
-            className="inline-flex items-center gap-1 rounded-full bg-muted px-3 py-1 text-xs font-semibold"
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-[#F8FAFC] px-3 py-1 text-xs font-bold text-[#0F172A]"
           >
             <RotateCcw className="h-3 w-3" /> আবার খেলো
           </button>
@@ -231,12 +235,12 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
 }
 
 function StyledTextBox({ text, box }: { text: string; box: SlideTextBoxStyle }) {
-  const bg = box.backgroundColor || "#fef3c7";
-  const fg = box.textColor || "#78350f";
-  const border = box.borderColor || "#f59e0b";
+  const bg = box.backgroundColor || "#FFFBEB";
+  const fg = box.textColor || "#0F172A";
+  const border = box.borderColor || "#CBD5E1";
   const fontSize = box.fontSize ?? 30;
   const widthPercent = box.widthPercent ?? 100;
-  const paddingPx = box.paddingPx ?? 26;
+  const paddingPx = Math.min(28, box.paddingPx ?? 22);
   const textAlign = box.textAlign ?? "center";
   const fontWeight = box.fontWeight === "normal" ? 500 : box.fontWeight === "bold" ? 700 : 800;
 
@@ -246,13 +250,13 @@ function StyledTextBox({ text, box }: { text: string; box: SlideTextBoxStyle }) 
         type="button"
         onClick={() => speak(text)}
         title="শুনতে চাপ দিন"
-        className="rounded-3xl border-3 shadow-pop transition hover:scale-[1.01]"
+        className="rounded-3xl border-2 shadow-sm transition hover:scale-[1.01]"
         style={{
           backgroundColor: bg,
           color: fg,
           borderColor: border,
-          fontSize: `${fontSize}px`,
-          lineHeight: 1.45,
+          fontSize: `clamp(1.35rem, 2.4vw, ${Math.max(fontSize, 32)}px)`,
+          lineHeight: 1.35,
           width: `${widthPercent}%`,
           padding: `${paddingPx}px`,
           textAlign,
@@ -274,7 +278,6 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
     setSelectedOpt(null);
   }, [slide.slideNumber, slide.stage]);
 
-  // Combine slide.media.images with legacy slide.imageUrl cleanly without duplication
   const combinedImages = useMemo<SlideMediaImage[]>(() => {
     const imgs = [...(slide.media?.images ?? [])];
     if (slide.imageUrl && !imgs.some((i) => i.src === slide.imageUrl)) {
@@ -309,12 +312,12 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
   const stageIconPath = slide.stageIcon || getDefaultStageIcon(slide.stage);
 
   return (
-    <div className="flex h-full flex-col justify-between gap-4">
-      {/* Slide Top Header inside 16:9 Canvas */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 pb-3">
-        <div className="flex items-start gap-3">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
+      {/* High-Contrast Slide Top Header inside 1cm Safe 16:9 Canvas */}
+      <div className="flex flex-none flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3.5 py-2 text-[#0F172A] shadow-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {stageIconPath && (
-            <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-card/90 p-1.5 shadow-sm sm:flex">
+            <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F8FAFC] p-1 sm:flex">
               <IconImage
                 imagePath={stageIconPath}
                 alt={slide.stageLabel}
@@ -323,43 +326,43 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
               />
             </div>
           )}
-          <div className="space-y-1">
+          <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-0.5 text-xs font-extrabold text-accent-foreground">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-[#FFFBEB] px-2.5 py-0.5 text-[clamp(0.72rem,0.92vw,0.84rem)] font-bold text-[#0F172A]">
                 <span>{slide.emoji || "✨"}</span>
                 <span>{slide.stageLabel}</span>
               </span>
-              <span className="rounded-full bg-muted px-2.5 py-0.5 text-[11px] font-bold text-muted-foreground">
+              <span className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-[clamp(0.7rem,0.88vw,0.82rem)] font-bold text-[#0F172A] tabular-nums">
                 স্লাইড {toBn(slide.slideNumber)}
               </span>
             </div>
-            <h2 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
+            <h2 className="truncate font-display text-[clamp(1.2rem,2.1vw,1.72rem)] leading-tight font-bold text-[#0F172A]">
               {slide.title}
             </h2>
             {slide.subtitle && slide.stage !== "declaration" && (
-              <p className="text-sm font-semibold text-muted-foreground sm:text-base">
+              <p className="truncate text-[clamp(0.78rem,1.02vw,0.94rem)] font-semibold text-slate-800">
                 {slide.subtitle}
               </p>
             )}
           </div>
         </div>
         {(slide.speechText || slide.body || slide.title) && (
-          <Speak text={slide.speechText || slide.body || slide.title} />
+          <Speak text={slide.speechText || slide.body || slide.title} size="sm" />
         )}
       </div>
 
-      {/* Main Content Area (16:9 aware side-by-side or stacked layout) */}
+      {/* Main Content Area Strictly Bounded Inside 1cm Margin (Zero Scroll) */}
       <div
-        className={`my-auto grid gap-4 ${
-          hasSideImage || hasSideVideo ? "lg:grid-cols-[1.2fr_1fr] items-center" : "grid-cols-1"
+        className={`my-auto grid min-h-0 flex-1 items-center gap-3 overflow-hidden ${
+          hasSideImage || hasSideVideo ? "lg:grid-cols-[1.2fr_1fr]" : "grid-cols-1"
         }`}
       >
-        <div className="space-y-4">
+        <div className="flex min-h-0 flex-col justify-center gap-2.5 overflow-hidden">
           {/* Greeting / Thank You centered inside slide_background */}
           {(slide.stage === "greeting" || slide.stage === "thank_you") && (
-            <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-3xl border-2 border-primary/30 bg-card/95 p-3.5 text-center shadow-pop sm:p-5">
+            <div className="mx-auto flex w-full max-w-xl flex-col items-center justify-center gap-3 rounded-3xl border-2 border-slate-200/95 bg-white/96 p-4 text-center text-[#0F172A] shadow-sm sm:p-5">
               {combinedImages.length === 0 && (
-                <div className="aspect-video w-full max-w-[320px] overflow-hidden rounded-2xl border-2 border-primary/35 bg-card shadow-sm sm:max-w-[390px] lg:max-w-[440px]">
+                <div className="aspect-video w-full max-w-[300px] overflow-hidden rounded-2xl border-2 border-slate-200 bg-white sm:max-w-[360px] lg:max-w-[400px]">
                   <img
                     src={
                       slide.stage === "thank_you"
@@ -377,7 +380,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                 </div>
               )}
               {slide.body && (
-                <p className="max-w-lg text-sm font-bold leading-relaxed text-foreground sm:text-base">
+                <p className="max-w-lg text-[clamp(1rem,1.45vw,1.25rem)] leading-snug font-bold text-[#0F172A]">
                   {slide.body}
                 </p>
               )}
@@ -386,11 +389,11 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Combined Intro (Left: Teacher Intro, Right: Lesson Intro) */}
           {slide.stage === "intro" && (
-            <div className="grid items-stretch gap-4 md:grid-cols-2">
+            <div className="grid items-stretch gap-3 md:grid-cols-2">
               {/* Left Column: Teacher Intro */}
-              <div className="flex flex-col justify-between space-y-3 rounded-2xl border-2 border-sky/50 bg-sky/15 p-4 shadow-sm">
-                <div className="flex items-center gap-3 border-b border-border/60 pb-2.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card p-1 shadow-sm">
+              <div className="flex flex-col justify-between gap-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-[#0F172A] shadow-sm">
+                <div className="flex items-center gap-2.5 border-b border-slate-200 pb-2">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F8FAFC] p-1">
                     <IconImage
                       imagePath="/allicon/people_icons/teacher.webp"
                       alt="শিক্ষক পরিচিতি"
@@ -399,27 +402,33 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                     />
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold text-muted-foreground">বাম অংশ</p>
-                    <h3 className="font-display text-lg font-extrabold text-primary">
+                    <p className="text-[clamp(0.7rem,0.88vw,0.8rem)] font-bold text-slate-700">
+                      বাম অংশ
+                    </p>
+                    <h3 className="font-display text-[clamp(1rem,1.4vw,1.25rem)] font-bold text-[#0F172A]">
                       👩‍🏫 শিক্ষক পরিচিতি
                     </h3>
                   </div>
                 </div>
 
-                <div className="my-auto space-y-1.5">
+                <div className="my-auto space-y-1">
                   {teacherName && (
-                    <p className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+                    <p className="font-display text-[clamp(1.2rem,1.9vw,1.6rem)] font-bold text-[#0F172A]">
                       {teacherName}
                     </p>
                   )}
                   {teacherTitle && (
-                    <p className="text-sm font-bold text-primary sm:text-base">{teacherTitle}</p>
+                    <p className="text-[clamp(0.9rem,1.2vw,1.08rem)] font-bold text-[#0F172A]">
+                      {teacherTitle}
+                    </p>
                   )}
                   {schoolName && (
-                    <p className="text-sm font-semibold text-muted-foreground">🏫 {schoolName}</p>
+                    <p className="text-[clamp(0.85rem,1.12vw,1rem)] font-semibold text-slate-800">
+                      🏫 {schoolName}
+                    </p>
                   )}
                   {(slide.teacherBio || slide.body) && (
-                    <p className="rounded-xl bg-card/85 p-2.5 text-xs font-medium leading-relaxed sm:text-sm">
+                    <p className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2.5 text-[clamp(0.82rem,1.05vw,0.95rem)] leading-snug font-medium text-[#0F172A]">
                       {slide.teacherBio || slide.body}
                     </p>
                   )}
@@ -427,9 +436,9 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
               </div>
 
               {/* Right Column: Lesson Intro */}
-              <div className="flex flex-col justify-between space-y-3 rounded-2xl border-2 border-primary/40 bg-primary/10 p-4 shadow-sm">
-                <div className="flex items-center gap-3 border-b border-border/60 pb-2.5">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-card p-1 shadow-sm">
+              <div className="flex flex-col justify-between gap-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-[#0F172A] shadow-sm">
+                <div className="flex items-center gap-2.5 border-b border-slate-200 pb-2">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F8FAFC] p-1">
                     <IconImage
                       imagePath="/allicon/slidetitle_icons/icon-lesson-introduction.webp"
                       alt="পাঠ পরিচিতি"
@@ -438,42 +447,62 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                     />
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold text-muted-foreground">ডান অংশ</p>
-                    <h3 className="font-display text-lg font-extrabold text-primary">
+                    <p className="text-[clamp(0.7rem,0.88vw,0.8rem)] font-bold text-slate-700">
+                      ডান অংশ
+                    </p>
+                    <h3 className="font-display text-[clamp(1rem,1.4vw,1.25rem)] font-bold text-[#0F172A]">
                       📚 পাঠ পরিচিতি
                     </h3>
                   </div>
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-1.5 sm:grid-cols-2">
                   {clsName && (
-                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
-                      <p className="text-[11px] font-semibold text-muted-foreground">শ্রেণি</p>
-                      <p className="font-display text-sm font-bold sm:text-base">{clsName} শ্রেণি</p>
+                    <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5">
+                      <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
+                        শ্রেণি
+                      </p>
+                      <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
+                        {clsName} শ্রেণি
+                      </p>
                     </div>
                   )}
                   {subjName && (
-                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
-                      <p className="text-[11px] font-semibold text-muted-foreground">বিষয়</p>
-                      <p className="font-display text-sm font-bold sm:text-base">{subjName}</p>
+                    <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5">
+                      <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
+                        বিষয়
+                      </p>
+                      <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
+                        {subjName}
+                      </p>
                     </div>
                   )}
                   {chapName && (
-                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2 sm:col-span-2">
-                      <p className="text-[11px] font-semibold text-muted-foreground">অধ্যায় / পাঠ</p>
-                      <p className="font-display text-sm font-bold sm:text-base">{chapName}</p>
+                    <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5 sm:col-span-2">
+                      <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
+                        অধ্যায় / পাঠ
+                      </p>
+                      <p className="truncate font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
+                        {chapName}
+                      </p>
                     </div>
                   )}
                   {perLabel && (
-                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
-                      <p className="text-[11px] font-semibold text-muted-foreground">পিরিয়ড</p>
-                      <p className="font-display text-sm font-bold sm:text-base">{perLabel}</p>
+                    <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5">
+                      <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
+                        পিরিয়ড
+                      </p>
+                      <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
+                        {perLabel}
+                      </p>
                     </div>
                   )}
                   {slide.textbookPage && (
-                    <div className="rounded-xl border border-border bg-card/90 px-3 py-2">
-                      <p className="text-[11px] font-semibold text-muted-foreground">পাঠ্যবই</p>
-                      <p className="font-display text-sm font-bold sm:text-base">
+                    <div className="rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1.5">
+                      <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
+                        পাঠ্যবই
+                      </p>
+                      <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
                         📖 {slide.textbookPage}
                       </p>
                     </div>
@@ -481,7 +510,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                 </div>
 
                 {(slide.lessonSummary || slide.subtitle) && (
-                  <p className="rounded-xl bg-card/85 p-2.5 text-xs font-medium leading-relaxed sm:text-sm">
+                  <p className="line-clamp-2 rounded-xl border border-slate-200 bg-[#FFFBEB] p-2 text-[clamp(0.8rem,1.02vw,0.92rem)] font-semibold text-[#0F172A]">
                     {slide.lessonSummary || slide.subtitle}
                   </p>
                 )}
@@ -491,54 +520,82 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Teacher Intro */}
           {slide.stage === "teacher_intro" && (
-            <div className="grid gap-4 sm:grid-cols-[auto_1fr] items-center rounded-2xl border-2 border-border bg-sky/25 p-5">
-              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-card text-5xl shadow-pop">
+            <div className="grid items-center gap-4 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-5 text-[#0F172A] shadow-sm sm:grid-cols-[auto_1fr]">
+              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl border border-slate-200 bg-[#FFFBEB] text-5xl">
                 {slide.emoji || "👩‍🏫"}
               </div>
               <div className="space-y-1 text-center sm:text-left">
                 {teacherName && (
-                  <p className="font-display text-2xl font-extrabold">{teacherName}</p>
+                  <p className="font-display text-[clamp(1.35rem,2.2vw,1.85rem)] font-bold text-[#0F172A]">
+                    {teacherName}
+                  </p>
                 )}
-                {teacherTitle && <p className="font-semibold text-primary">{teacherTitle}</p>}
+                {teacherTitle && (
+                  <p className="text-[clamp(1rem,1.35vw,1.2rem)] font-bold text-[#0F172A]">
+                    {teacherTitle}
+                  </p>
+                )}
                 {schoolName && (
-                  <p className="text-sm font-semibold text-muted-foreground">🏫 {schoolName}</p>
+                  <p className="text-[clamp(0.9rem,1.15vw,1.05rem)] font-semibold text-slate-800">
+                    🏫 {schoolName}
+                  </p>
                 )}
-                {slide.body && <p className="pt-1 text-sm sm:text-base">{slide.body}</p>}
+                {slide.body && (
+                  <p className="pt-1 text-[clamp(0.92rem,1.25vw,1.1rem)] font-medium text-[#0F172A]">
+                    {slide.body}
+                  </p>
+                )}
               </div>
             </div>
           )}
 
           {/* Lesson Intro */}
           {slide.stage === "lesson_intro" && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {clsName && (
-                  <div className="rounded-xl border-2 border-border bg-muted/50 p-3">
-                    <p className="text-xs font-semibold text-muted-foreground">শ্রেণি</p>
-                    <p className="font-display text-lg font-bold">{clsName} শ্রেণি</p>
+                  <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+                    <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
+                      শ্রেণি
+                    </p>
+                    <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
+                      {clsName} শ্রেণি
+                    </p>
                   </div>
                 )}
                 {subjName && (
-                  <div className="rounded-xl border-2 border-border bg-muted/50 p-3">
-                    <p className="text-xs font-semibold text-muted-foreground">বিষয়</p>
-                    <p className="font-display text-lg font-bold">{subjName}</p>
+                  <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+                    <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
+                      বিষয়
+                    </p>
+                    <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
+                      {subjName}
+                    </p>
                   </div>
                 )}
                 {chapName && (
-                  <div className="rounded-xl border-2 border-border bg-muted/50 p-3">
-                    <p className="text-xs font-semibold text-muted-foreground">অধ্যায় / পাঠ</p>
-                    <p className="font-display text-lg font-bold">{chapName}</p>
+                  <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+                    <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
+                      অধ্যায় / পাঠ
+                    </p>
+                    <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
+                      {chapName}
+                    </p>
                   </div>
                 )}
                 {perLabel && (
-                  <div className="rounded-xl border-2 border-border bg-muted/50 p-3">
-                    <p className="text-xs font-semibold text-muted-foreground">পিরিয়ড</p>
-                    <p className="font-display text-lg font-bold">{perLabel}</p>
+                  <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+                    <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
+                      পিরিয়ড
+                    </p>
+                    <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
+                      {perLabel}
+                    </p>
                   </div>
                 )}
               </div>
               {slide.body && (
-                <p className="rounded-xl bg-primary/10 p-3 text-sm font-medium sm:text-base">
+                <p className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[clamp(0.95rem,1.3vw,1.15rem)] font-bold text-[#0F172A] shadow-sm">
                   {slide.body}
                 </p>
               )}
@@ -552,13 +609,15 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                 <li
                   key={idx}
                   onClick={() => speak(o)}
-                  className="tile flex cursor-pointer items-center justify-between gap-3 p-3 hover:border-primary/60"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm transition hover:border-slate-400 hover:bg-[#FFFBEB]"
                 >
                   <div className="flex items-start gap-2.5">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-[#FFFBEB] text-[clamp(0.78rem,0.95vw,0.9rem)] font-bold text-[#0F172A]">
                       {toBn(idx + 1)}
                     </span>
-                    <span className="text-sm font-semibold leading-snug sm:text-base">{o}</span>
+                    <span className="text-[clamp(0.98rem,1.4vw,1.22rem)] leading-snug font-bold text-[#0F172A]">
+                      {o}
+                    </span>
                   </div>
                   <Speak text={o} size="sm" />
                 </li>
@@ -571,12 +630,12 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             <button
               type="button"
               onClick={() => speak(slide.focusSymbol!)}
-              className="mx-auto flex h-36 w-36 flex-col items-center justify-center rounded-3xl border-4 border-primary bg-primary/15 shadow-pop transition hover:scale-105"
+              className="mx-auto flex h-32 w-32 flex-col items-center justify-center rounded-3xl border-2 border-slate-300 bg-white/96 text-[#0F172A] shadow-sm transition hover:scale-105"
             >
-              <span className="font-display text-6xl font-extrabold text-primary">
+              <span className="font-display text-5xl font-bold text-[#0F172A]">
                 {slide.focusSymbol}
               </span>
-              <span className="text-xs font-bold text-muted-foreground">শুনতে চাপ দাও 🔊</span>
+              <span className="text-xs font-bold text-slate-700">শুনতে চাপ দাও 🔊</span>
             </button>
           )}
 
@@ -585,19 +644,16 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
               const decl = parseDeclarationDisplay(slide, deck);
               const box = slide.textBoxStyle ?? DEFAULT_DECLARATION_TEXTBOX_STYLE;
               return (
-                <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center space-y-4 py-1 text-center">
-                  {/* Separate bold middle-aligned label text box */}
+                <div className="mx-auto flex w-full max-w-3xl flex-col items-center justify-center space-y-3 py-1 text-center">
                   <div className="flex w-full justify-center">
-                    <div className="inline-flex items-center justify-center rounded-2xl border-2 border-primary/50 bg-card/95 px-6 py-2.5 text-center font-display text-xl font-extrabold text-primary shadow-sm sm:text-2xl">
+                    <div className="inline-flex items-center justify-center rounded-2xl border-2 border-slate-300 bg-white/96 px-6 py-2 text-center font-display text-[clamp(1.15rem,1.9vw,1.55rem)] font-bold text-[#0F172A] shadow-sm">
                       {decl.labelBox}
                     </div>
                   </div>
 
-                  {/* Main lesson title inside large bold adjustable colored text box */}
                   <StyledTextBox text={decl.lessonTitle} box={box} />
 
-                  {/* Smaller centered encouragement line underneath */}
-                  <p className="max-w-2xl text-center text-sm font-semibold text-foreground/85 sm:text-base">
+                  <p className="max-w-2xl rounded-xl border border-slate-200 bg-white/96 px-4 py-1.5 text-center text-[clamp(0.92rem,1.28vw,1.12rem)] font-bold text-[#0F172A] shadow-sm">
                     {decl.encouragement}
                   </p>
                 </div>
@@ -621,7 +677,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
           {/* Visual Cards (Warmup / Pair Work / Presentation) */}
           {slide.visuals && slide.visuals.length > 0 && (
             <div
-              className={`grid gap-3 ${slide.visuals.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
+              className={`grid gap-2.5 ${slide.visuals.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}
             >
               {slide.visuals.map((v, idx) => {
                 const active = activeCard === idx;
@@ -634,22 +690,26 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                       setActiveCard(idx);
                       speak(toSpeak);
                     }}
-                    className={`tile flex flex-col items-center gap-1.5 p-3.5 text-center ${
-                      active ? "border-primary bg-primary/10" : ""
+                    className={`flex flex-col items-center gap-1.5 rounded-2xl border-2 p-3 text-center shadow-sm transition ${
+                      active
+                        ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A] ring-2 ring-slate-900/20"
+                        : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                     }`}
                   >
                     {v.imageUrl ? (
                       <IconImage
                         imagePath={v.imageUrl}
                         alt={v.label}
-                        className="h-20 w-20 rounded-xl"
+                        className="h-16 w-16 rounded-xl object-contain sm:h-20 sm:w-20"
                       />
                     ) : (
                       <span className="text-4xl sm:text-5xl">{v.emoji}</span>
                     )}
-                    <span className="font-display text-xl font-extrabold">{v.label}</span>
+                    <span className="font-display text-[clamp(1.05rem,1.55vw,1.35rem)] font-bold text-[#0F172A]">
+                      {v.label}
+                    </span>
                     {v.caption && (
-                      <span className="text-xs font-medium text-muted-foreground sm:text-sm">
+                      <span className="text-[clamp(0.8rem,1.05vw,0.95rem)] font-semibold text-slate-800">
                         {v.caption}
                       </span>
                     )}
@@ -661,9 +721,9 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Textbook Page Callout */}
           {slide.textbookPage && slide.stage !== "intro" && slide.stage !== "lesson_intro" && (
-            <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-secondary/50 bg-secondary/10 p-4 text-center">
-              <span className="text-4xl">📖</span>
-              <p className="rounded-full bg-secondary px-4 py-1.5 font-display text-lg font-extrabold text-secondary-foreground shadow-pop sm:text-xl">
+            <div className="flex flex-wrap items-center justify-center gap-3 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-center text-[#0F172A] shadow-sm">
+              <span className="text-3xl">📖</span>
+              <p className="rounded-xl border border-slate-300 bg-[#FFFBEB] px-4 py-1 font-display text-[clamp(1.05rem,1.55vw,1.35rem)] font-bold text-[#0F172A]">
                 পাঠ্যবইয়ের {slide.textbookPage}
               </p>
             </div>
@@ -671,30 +731,32 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Word Building Cards */}
           {slide.words && slide.words.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-3">
               {slide.words.map((w, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => speak(w.sentence ? `${w.word}। ${w.sentence}` : w.word)}
-                  className="tile flex flex-col items-center gap-1.5 p-3.5 text-center hover:border-primary"
+                  className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-center text-[#0F172A] shadow-sm transition hover:border-slate-400 hover:bg-[#FFFBEB]"
                 >
-                  <span className="text-3xl sm:text-4xl">{w.emoji}</span>
+                  <span className="text-3xl">{w.emoji}</span>
                   <div className="flex flex-wrap items-center justify-center gap-1">
                     {w.parts.map((p, pi) => (
                       <span key={pi} className="inline-flex items-center gap-1">
-                        <span className="rounded-lg bg-sky/40 px-2 py-0.5 font-display text-base font-bold">
+                        <span className="rounded-lg border border-slate-300 bg-[#FFFBEB] px-2 py-0.5 font-display text-[clamp(0.88rem,1.18vw,1.05rem)] font-bold text-[#0F172A]">
                           {p}
                         </span>
-                        {pi < w.parts.length - 1 && (
-                          <span className="text-muted-foreground">+</span>
-                        )}
+                        {pi < w.parts.length - 1 && <span className="text-slate-700">+</span>}
                       </span>
                     ))}
                   </div>
-                  <p className="font-display text-xl font-extrabold text-primary">{w.word}</p>
+                  <p className="font-display text-[clamp(1.15rem,1.65vw,1.45rem)] font-bold text-[#0F172A]">
+                    {w.word}
+                  </p>
                   {w.sentence && (
-                    <p className="text-xs font-medium text-muted-foreground">{w.sentence}</p>
+                    <p className="text-[clamp(0.78rem,1vw,0.92rem)] font-semibold text-slate-800">
+                      {w.sentence}
+                    </p>
                   )}
                 </button>
               ))}
@@ -703,9 +765,11 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Questions */}
           {slide.questions && slide.questions.length > 0 && (
-            <div className="rounded-2xl border-2 border-accent bg-accent/20 p-3.5 space-y-1.5">
-              <p className="text-sm font-bold">🤔 শিক্ষার্থীদের জন্য প্রশ্ন:</p>
-              <ul className="space-y-1 text-sm font-medium sm:text-base">
+            <div className="space-y-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-[#0F172A] shadow-sm">
+              <p className="text-[clamp(0.9rem,1.2vw,1.08rem)] font-bold text-[#0F172A]">
+                🤔 শিক্ষার্থীদের জন্য প্রশ্ন:
+              </p>
+              <ul className="space-y-1.5 text-[clamp(0.95rem,1.35vw,1.18rem)] font-bold text-[#0F172A]">
                 {slide.questions.map((q, i) => (
                   <li key={i} className="flex items-center justify-between gap-2">
                     <span>• {q}</span>
@@ -723,31 +787,35 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                 <div
                   key={i}
                   onClick={() => speak(line)}
-                  className="tile flex cursor-pointer items-center justify-between gap-3 p-3 hover:border-primary"
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm transition hover:border-slate-400 hover:bg-[#FFFBEB]"
                 >
-                  <p className="font-display text-lg font-bold sm:text-xl">{line}</p>
+                  <p className="font-display text-[clamp(1.1rem,1.65vw,1.45rem)] font-bold text-[#0F172A]">
+                    {line}
+                  </p>
                   <Speak text={line} size="sm" />
                 </div>
               ))}
             </div>
           )}
 
-          {/* Stroke Steps + Tracing Board (Works on practice, letter_writing, individual_work, evaluation) */}
+          {/* Stroke Steps + Tracing Board */}
           {(slide.traceTarget || (slide.strokeSteps && slide.strokeSteps.length > 0)) &&
             slide.stage !== "evaluation" && (
               <div
-                className={`grid gap-4 ${
+                className={`grid gap-3 ${
                   slide.strokeSteps && slide.strokeSteps.length > 0
                     ? "md:grid-cols-2"
                     : "grid-cols-1"
                 } items-start`}
               >
                 {slide.strokeSteps && slide.strokeSteps.length > 0 && (
-                  <div className="space-y-2 rounded-2xl border-2 border-border bg-muted/40 p-3.5">
-                    <p className="text-sm font-bold">✍️ লেখার নিয়ম:</p>
-                    <ol className="space-y-1.5 text-xs font-semibold sm:text-sm">
+                  <div className="space-y-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
+                    <p className="text-[clamp(0.88rem,1.15vw,1.04rem)] font-bold text-[#0F172A]">
+                      ✍️ লেখার নিয়ম:
+                    </p>
+                    <ol className="space-y-1.5 text-[clamp(0.82rem,1.08vw,0.96rem)] font-semibold text-[#0F172A]">
                       {slide.strokeSteps.map((step, i) => (
-                        <li key={i} className="rounded-xl bg-card p-2 shadow-sm">
+                        <li key={i} className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-2">
                           {step}
                         </li>
                       ))}
@@ -760,18 +828,20 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Group Work / Group Presentation */}
           {(slide.groups?.length || (slide.targetChar && slide.gridChars?.length)) && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {slide.groups && slide.groups.length > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-2.5 sm:grid-cols-2">
                   {slide.groups.map((g, idx) => (
                     <div
                       key={idx}
-                      className="rounded-2xl border-2 border-primary/40 bg-primary/10 p-3.5 space-y-1"
+                      className="space-y-1 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm"
                     >
-                      <p className="font-display text-lg font-extrabold">
+                      <p className="font-display text-[clamp(1.05rem,1.45vw,1.28rem)] font-bold text-[#0F172A]">
                         {g.emoji || "👥"} {g.name}
                       </p>
-                      <p className="text-xs font-medium sm:text-sm">{g.instruction}</p>
+                      <p className="text-[clamp(0.85rem,1.12vw,1rem)] font-semibold text-slate-800">
+                        {g.instruction}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -784,11 +854,11 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Evaluation MCQ & Optional Trace */}
           {(slide.evaluationPrompt || slide.evaluationOptions?.length) && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {slide.evaluationPrompt && (
-                <div className="rounded-2xl border-2 border-border bg-muted/40 p-3.5 space-y-2.5">
+                <div className="space-y-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-[#0F172A] shadow-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-display text-lg font-bold sm:text-xl">
+                    <p className="font-display text-[clamp(1.15rem,1.8vw,1.55rem)] font-bold text-[#0F172A]">
                       {slide.evaluationPrompt}
                     </p>
                     <Speak text={slide.evaluationPrompt} size="sm" />
@@ -805,16 +875,17 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                               setSelectedOpt(idx);
                               speak(opt.label);
                             }}
-                            className={`tile p-2.5 font-display text-base font-bold sm:text-lg ${
+                            className={`rounded-2xl border-2 p-2.5 font-display text-[clamp(0.95rem,1.35vw,1.18rem)] font-bold shadow-sm transition ${
                               picked
                                 ? opt.correct
-                                  ? "border-primary bg-primary text-primary-foreground"
-                                  : "border-destructive bg-destructive/15 text-destructive"
-                                : "bg-card"
+                                  ? "border-[#15803D] bg-[#22C55E] text-white"
+                                  : "border-[#B91C1C] bg-[#EF4444] text-white"
+                                : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                             }`}
                           >
                             {opt.label}
                             {picked && opt.correct && " ✓"}
+                            {picked && !opt.correct && " ✕"}
                           </button>
                         );
                       })}
@@ -823,8 +894,8 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                 </div>
               )}
               {slide.stage === "evaluation" && slide.traceTarget && (
-                <div className="space-y-1.5">
-                  <p className="text-center text-xs font-bold text-muted-foreground sm:text-sm">
+                <div className="space-y-1">
+                  <p className="rounded-xl border border-slate-200 bg-white/96 px-3 py-1 text-center text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold text-[#0F172A]">
                     একক লেখা যাচাই: নিজের মতো করে ‘{slide.traceTarget}’ লেখো
                   </p>
                   <TracingBoard target={slide.traceTarget} />
@@ -835,20 +906,22 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
 
           {/* Homework */}
           {slide.homework && (
-            <div className="rounded-2xl border-3 border-primary/50 bg-primary/10 p-4 space-y-1.5">
-              <p className="flex items-center gap-2 font-display text-lg font-extrabold text-primary sm:text-xl">
-                <CheckCircle2 className="h-5 w-5" /> বাড়ির কাজ
+            <div className="space-y-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-4 text-[#0F172A] shadow-sm">
+              <p className="flex items-center gap-2 font-display text-[clamp(1.1rem,1.55vw,1.35rem)] font-bold text-[#0F172A]">
+                <CheckCircle2 className="h-5 w-5 text-[#15803D]" /> বাড়ির কাজ
               </p>
-              <p className="text-base font-bold leading-relaxed sm:text-lg">{slide.homework}</p>
+              <p className="text-[clamp(1rem,1.45vw,1.25rem)] leading-relaxed font-bold text-[#0F172A]">
+                {slide.homework}
+              </p>
             </div>
           )}
 
-          {/* Media Images (top/center/grid when not side-positioned) */}
+          {/* Media Images */}
           {!hasSideImage && combinedImages.length > 0 && (
             <SlideImageGallery images={combinedImages} />
           )}
 
-          {/* Media YouTube Video (when not right-positioned) */}
+          {/* Media YouTube Video */}
           {!hasSideVideo && video && <SlideVideoEmbed video={video} />}
 
           {/* Body text fallback */}
@@ -860,7 +933,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
             slide.stage !== "lesson_intro" &&
             slide.stage !== "declaration" &&
             !slide.textBoxStyle && (
-              <p className="rounded-xl bg-muted/50 p-3 text-sm font-medium leading-relaxed sm:text-base">
+              <p className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3.5 text-[clamp(0.98rem,1.4vw,1.22rem)] leading-snug font-bold text-[#0F172A] shadow-sm">
                 {slide.body}
               </p>
             )}
@@ -869,7 +942,7 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
         {/* Right/Left Side Media Column on Widescreen 16:9 */}
         {(hasSideImage || hasSideVideo) && (
           <div
-            className={`space-y-3 ${
+            className={`space-y-2.5 ${
               combinedImages[0]?.position === "left" ? "lg:order-first" : ""
             }`}
           >

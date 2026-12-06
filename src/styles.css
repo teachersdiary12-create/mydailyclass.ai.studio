@@ -242,3 +242,21 @@
   position: relative;
   overflow: hidden;
 }
+
+@utility ca-slide-stage {
+  box-sizing: border-box;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  max-width: 1280px;
+  margin-inline: auto;
+  position: relative;
+  overflow: hidden;
+  background-image: url("/allicon/slide_background.png");
+  background-size: 100% 100%;
+  background-position: center;
+  background-repeat: no-repeat;
+  padding: clamp(24px, 4.5%, 42px);
+  @media (min-width: 1024px) {
+    padding: 1cm;
+  }
+}

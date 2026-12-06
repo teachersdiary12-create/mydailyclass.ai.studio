@@ -85,11 +85,9 @@ export function CaSlidePlayer({
   });
   const [selectedRightId, setSelectedRightId] = useState<string | null>(null);
   const [shuffledRight] = useState(() => {
-    // Deterministic alternating order that separates pairs without SSR hydration mismatch
     const arr = [...config.matching];
     if (arr.length > 1) {
-      const rotated = [...arr.slice(2), ...arr.slice(0, 2)];
-      return rotated;
+      return [...arr.slice(2), ...arr.slice(0, 2)];
     }
     return arr;
   });
@@ -97,7 +95,6 @@ export function CaSlidePlayer({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [teacherAutoOverride, setTeacherAutoOverride] = useState<string>("");
 
-  // Sync teacher override input when changing slide or receiving updated submission
   useEffect(() => {
     setErrorMsg(null);
     setStatusNotice(null);
@@ -232,6 +229,7 @@ export function CaSlidePlayer({
   );
 
   const isBusy = savingKey === itemSpec.key;
+  const isGraded = Boolean(sub && !sub.pending && sub.score !== null);
 
   const speechLine =
     slide.kind === "written"
@@ -246,7 +244,7 @@ export function CaSlidePlayer({
 
   return (
     <section className="space-y-4">
-      {/* Top Progress Bar & Slide Index */}
+      {/* Top Progress Bar & Slide Index (outside the slide stage) */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-border bg-card px-4 py-3 shadow-sm">
         <div className="flex items-center gap-3">
           <CaIcon iconKey={itemSpec.icon} size={48} />
@@ -286,111 +284,104 @@ export function CaSlidePlayer({
         </div>
       </div>
 
-      {/* 16:9 Interactive Slide Stage */}
-      <div
-        className={`relative mx-auto w-full max-w-[1280px] overflow-hidden rounded-3xl border-3 border-primary/40 bg-card shadow-pop ${
-          slide.kind === "written" ? "aspect-video" : "md:aspect-video"
-        }`}
-      >
-        <div
-          className={
-            slide.kind === "written"
-              ? "flex h-full w-full flex-col justify-between gap-2 overflow-hidden bg-gradient-to-b from-card via-card to-muted/25 p-3.5 sm:p-5"
-              : "flex h-full min-h-[420px] flex-col justify-between gap-4 overflow-y-auto bg-gradient-to-b from-card via-card to-muted/25 p-5 sm:p-7"
-          }
-        >
-          {/* Slide Top Header */}
-          <div
-            className={`flex flex-wrap items-start justify-between gap-3 border-b border-border ${
-              slide.kind === "written" && config[slide.itemKey].interactive ? "pb-2" : "pb-3"
-            }`}
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-3">
-              <CaIcon
-                iconKey={itemSpec.icon}
-                size={slide.kind === "written" && config[slide.itemKey].interactive ? 48 : 64}
-              />
+      {/* Unified Strict 16:9 Slide Stage with Universal slide_background.png & 1cm Inner Safe Margin */}
+      <div className="ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop">
+        <div className="flex h-full w-full flex-col justify-between gap-2 overflow-hidden">
+          {/* High-Contrast Slide Header Strip */}
+          <div className="flex flex-none flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3.5 py-2 text-[#0F172A] shadow-sm">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <CaIcon iconKey={itemSpec.icon} size={48} />
               {slide.kind === "written" ? (
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <h4
-                    className={`font-display font-extrabold text-primary ${
-                      config[slide.itemKey].interactive
-                        ? "truncate text-base sm:text-lg"
-                        : "text-lg sm:text-xl"
-                    }`}
-                  >
+                  <h4 className="truncate font-display text-[clamp(0.98rem,1.45vw,1.28rem)] leading-tight font-bold text-[#0F172A]">
                     {config[slide.itemKey].workTitle}
                   </h4>
-                  <p className="truncate text-[11px] font-semibold text-foreground/85 sm:text-xs">
+                  <p className="truncate text-[clamp(0.72rem,0.92vw,0.85rem)] font-semibold text-slate-800">
                     বই/সহায়িকা: {config[slide.itemKey].bookName} · অধ্যায়: {config.chapterName},
                     নির্দিষ্ট পৃষ্ঠা নম্বর: {config[slide.itemKey].pageNumber}।
                   </p>
-                  <p
-                    className={`text-[11px] font-medium leading-snug text-muted-foreground ${
-                      config[slide.itemKey].interactive ? "line-clamp-1" : ""
-                    }`}
-                  >
-                    <span className="font-bold text-foreground/80">মূল্যায়নের ধাপ / নির্দেশনা:</span>{" "}
+                  <p className="line-clamp-1 text-[clamp(0.72rem,0.9vw,0.84rem)] font-medium text-slate-700">
+                    <span className="font-bold text-[#0F172A]">মূল্যায়নের ধাপ / নির্দেশনা:</span>{" "}
                     {config[slide.itemKey].instruction}
-                    {!config[slide.itemKey].interactive &&
-                      config[slide.itemKey].prompts.length > 0 &&
-                      ` ${config[slide.itemKey].prompts.map((pr) => `• ${pr}`).join(" ")}`}
                   </p>
                 </div>
               ) : (
-                <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-muted-foreground">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <p className="truncate text-[clamp(0.72rem,0.92vw,0.86rem)] font-semibold text-slate-700">
                     {config.className} শ্রেণি · {config.subjectName} · {config.lessonTitle}
                   </p>
-                  <h4 className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+                  <h4 className="truncate font-display text-[clamp(1rem,1.5vw,1.35rem)] leading-tight font-bold text-[#0F172A]">
                     {itemSpec.title} (সর্বোচ্চ নম্বর: {formatCaMarkBn(itemSpec.maxMarks)})
                   </h4>
                 </div>
               )}
             </div>
+
             <div className="flex shrink-0 items-center gap-2">
               {sub && (
-                <span className="inline-flex items-center gap-1 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-extrabold text-primary tabular-nums">
-                  <CheckCircle2 className="h-4 w-4" />
+                <span
+                  className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[clamp(0.72rem,0.92vw,0.84rem)] font-bold tabular-nums ${
+                    sub.pending
+                      ? "border-slate-300 bg-[#FFFBEB] text-[#0F172A]"
+                      : "border-[#15803D] bg-[#22C55E] text-white"
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
                   {sub.pending
-                    ? "জমা হয়েছে (শিক্ষক নম্বর দেবেন)"
+                    ? "জমা হয়েছে"
                     : `প্রাপ্ত: ${formatCaMarkBn(sub.score ?? 0)}/${formatCaMarkBn(itemSpec.maxMarks)}`}
                 </span>
               )}
-              <Speak text={speechLine} />
+              <Speak text={speechLine} size="sm" />
             </div>
           </div>
 
-          {/* Slide Body by Item Type */}
-          <div
-            className={
-              slide.kind === "written" ? "min-h-0 flex-1 overflow-hidden" : "my-auto space-y-4"
-            }
-          >
-            {/* ITEMS 1-4: Zero-typing interactive game stage when interactive config is present; backward-compatible header-only fallback when omitted */}
-            {slide.kind === "written" && config[slide.itemKey].interactive && (
-              <CaInteractiveStage
-                subjectName={config.subjectName}
-                itemSpec={itemSpec}
-                wCfg={config[slide.itemKey]}
-                submission={sub}
-                isBusy={isBusy}
-                onSubmitScore={async ({ score, autoScore, studentAnswer }) => {
-                  setErrorMsg(null);
-                  await onSubmitItem({
-                    itemOrder: itemSpec.order,
-                    itemKey: slide.itemKey,
-                    score,
-                    autoScore,
-                    maxMarks: itemSpec.maxMarks,
-                    pending: false,
-                    studentAnswer,
-                  });
-                }}
-              />
-            )}
+          {/* Slide Body — Strictly Bounded Inside 1cm Safe Padding (Zero Scroll) */}
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {/* ITEMS 1-4: Interactive Stage OR High-Contrast Written Task Card */}
+            {slide.kind === "written" &&
+              (config[slide.itemKey].interactive ? (
+                <CaInteractiveStage
+                  subjectName={config.subjectName}
+                  itemSpec={itemSpec}
+                  wCfg={config[slide.itemKey]}
+                  submission={sub}
+                  isBusy={isBusy}
+                  onSubmitScore={async ({ score, autoScore, studentAnswer }) => {
+                    setErrorMsg(null);
+                    await onSubmitItem({
+                      itemOrder: itemSpec.order,
+                      itemKey: slide.itemKey,
+                      score,
+                      autoScore,
+                      maxMarks: itemSpec.maxMarks,
+                      pending: false,
+                      studentAnswer,
+                    });
+                  }}
+                />
+              ) : (
+                <div className="flex h-full min-h-0 flex-col justify-center gap-3 overflow-hidden rounded-2xl border-2 border-slate-200/95 bg-white/96 p-5 text-[#0F172A] shadow-sm">
+                  <h5 className="font-display text-[clamp(1.35rem,2.4vw,2rem)] leading-tight font-bold text-[#0F172A]">
+                    {config[slide.itemKey].workTitle}
+                  </h5>
+                  <p className="text-[clamp(1rem,1.45vw,1.28rem)] leading-snug font-semibold text-[#0F172A]">
+                    {config[slide.itemKey].instruction}
+                  </p>
+                  {config[slide.itemKey].prompts.length > 0 && (
+                    <ul className="space-y-1.5 rounded-xl border border-slate-200 bg-[#F8FAFC] p-3.5 text-[clamp(0.92rem,1.25vw,1.12rem)] font-medium text-[#0F172A]">
+                      {config[slide.itemKey].prompts.slice(0, 4).map((pr, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span className="font-bold text-[#0F172A]">•</span>
+                          <span>{pr}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
 
-            {/* ITEM 5: MCQ (5 separate slides, 2 options per question) */}
+            {/* ITEM 5: MCQ (5 separate slides, 2 high-contrast options per question) */}
             {slide.kind === "mcq_question" &&
               (() => {
                 const qIdx = slide.questionIndex;
@@ -399,22 +390,37 @@ export function CaSlidePlayer({
                 const answeredCount = mcqDraft.filter((x) => x !== null).length;
 
                 return (
-                  <div className="mx-auto max-w-3xl space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted-foreground">
+                  <div className="mx-auto flex h-full min-h-0 max-w-4xl flex-col justify-between gap-2.5 overflow-hidden">
+                    <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3.5 py-1.5 text-[clamp(0.78rem,1vw,0.92rem)] font-bold text-[#0F172A]">
                       <span>প্রশ্ন {toBn(qIdx + 1)} / ৫ (২টি বিকল্প থেকে সঠিক উত্তর বাছাই করো)</span>
-                      <span>উত্তর দেওয়া হয়েছে: {toBn(answeredCount)} / ৫ টি</span>
+                      <span className="tabular-nums">
+                        উত্তর দেওয়া হয়েছে: {toBn(answeredCount)} / ৫ টি
+                      </span>
                     </div>
 
-                    <div className="rounded-2xl border-2 border-primary/35 bg-muted/20 p-5">
-                      <p className="font-display text-xl font-extrabold leading-snug text-foreground sm:text-2xl">
+                    <div className="flex min-h-0 flex-1 items-center rounded-2xl border-2 border-slate-200/95 bg-white/96 p-4 shadow-sm">
+                      <p className="font-display text-[clamp(1.2rem,2.1vw,1.75rem)] leading-snug font-bold text-[#0F172A]">
                         {q.question}
                       </p>
                     </div>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid flex-none gap-3 sm:grid-cols-2">
                       {q.options.map((optText, optIdx) => {
                         const isSelected = picked === optIdx;
+                        const isCorrect = q.correctIndex === optIdx;
                         const optLabel = optIdx === 0 ? "ক" : "খ";
+                        const cardColorCls = isGraded
+                          ? isSelected && isCorrect
+                            ? "border-[#15803D] bg-[#22C55E] text-white"
+                            : isSelected && !isCorrect
+                              ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                              : isCorrect
+                                ? "border-[#15803D] bg-white/96 text-[#0F172A] ring-2 ring-[#22C55E]"
+                                : "border-slate-200 bg-white/96 text-[#0F172A]"
+                          : isSelected
+                            ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A] ring-2 ring-slate-900/25"
+                            : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]";
+
                         return (
                           <button
                             key={optIdx}
@@ -426,39 +432,42 @@ export function CaSlidePlayer({
                                 return next;
                               });
                             }}
-                            className={`flex min-h-[72px] items-center gap-3 rounded-2xl border-3 p-4 text-left transition ${
-                              isSelected
-                                ? "border-primary bg-primary/15 ring-4 ring-primary/25"
-                                : "border-border bg-card hover:border-primary/50"
-                            }`}
+                            className={`flex min-h-[60px] items-center gap-3 rounded-2xl border-2 p-3.5 text-left shadow-sm transition ${cardColorCls}`}
                           >
                             <span
-                              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-lg font-extrabold ${
-                                isSelected
-                                  ? "bg-primary text-primary-foreground"
-                                  : "bg-muted text-foreground"
+                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border font-display text-[clamp(0.95rem,1.25vw,1.15rem)] font-bold ${
+                                isGraded && isSelected
+                                  ? "border-white/40 bg-white/20 text-white"
+                                  : isSelected
+                                    ? "border-slate-900 bg-slate-900 text-white"
+                                    : "border-slate-300 bg-[#F8FAFC] text-[#0F172A]"
                               }`}
                             >
                               {optLabel}
                             </span>
-                            <span className="flex-1 text-base font-bold sm:text-lg">{optText}</span>
-                            {isSelected && (
-                              <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" />
+                            <span className="flex-1 text-[clamp(0.98rem,1.4vw,1.22rem)] font-bold">
+                              {optText}
+                            </span>
+                            {isGraded && isSelected && isCorrect && (
+                              <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                            )}
+                            {isGraded && isSelected && !isCorrect && (
+                              <X className="h-5 w-5 shrink-0 text-white" />
                             )}
                           </button>
                         );
                       })}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <span className="text-xs font-semibold text-muted-foreground">
+                    <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3.5 py-1.5">
+                      <span className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
                         স্লাইড পরিবর্তন করলেও আপনার উত্তর সংরক্ষিত থাকবে।
                       </span>
                       <button
                         type="button"
                         disabled={isBusy || answeredCount < config.mcq.length}
                         onClick={() => void handleSubmitMcq()}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-pop-primary disabled:opacity-45"
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
                       >
                         {isBusy ? "হিসাব হচ্ছে…" : "বহুনির্বাচনী উত্তর জমা দিন"}
                       </button>
@@ -467,12 +476,12 @@ export function CaSlidePlayer({
                 );
               })()}
 
-            {/* ITEM 6: Fill in the blanks (1 slide: word bank at top + 5 blanks below, click & drag-drop) */}
+            {/* ITEM 6: Fill in the blanks (Word bank + compact 2-column 5 blanks inside 16:9) */}
             {slide.kind === "fill_blanks" && (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-border bg-muted/30 p-3.5">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold text-primary">
+              <div className="flex h-full min-h-0 flex-col justify-between gap-2 overflow-hidden">
+                <div className="flex-none rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2.5 text-[#0F172A] shadow-sm">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[clamp(0.76rem,0.98vw,0.9rem)] font-bold text-[#0F172A]">
                       শব্দভাণ্ডার (শব্দে ক্লিক করে শূন্যস্থানে বসান অথবা টেনে এনে ছাড়ুন):
                     </p>
                     <button
@@ -481,12 +490,12 @@ export function CaSlidePlayer({
                         setFillDraft(config.fill.items.map(() => null));
                         setSelectedWord(null);
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-card px-2.5 py-1 text-xs font-bold text-muted-foreground hover:text-foreground"
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-[#F8FAFC] px-2.5 py-0.5 text-[clamp(0.72rem,0.92vw,0.85rem)] font-bold text-[#0F172A] hover:bg-slate-200"
                     >
-                      <RotateCcw className="h-3.5 w-3.5" /> আবার সাজান
+                      <RotateCcw className="h-3 w-3" /> আবার সাজান
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2.5">
+                  <div className="flex flex-wrap gap-2">
                     {wordBankItems.map(({ word, used }) => {
                       const active = selectedWord === word;
                       return (
@@ -499,12 +508,12 @@ export function CaSlidePlayer({
                             setSelectedWord(word);
                           }}
                           onClick={() => setSelectedWord(active ? null : word)}
-                          className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-4 py-1.5 text-sm font-extrabold transition ${
+                          className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border-2 px-3 py-1 text-[clamp(0.84rem,1.15vw,1rem)] font-bold transition ${
                             active
-                              ? "border-primary bg-primary text-primary-foreground ring-2 ring-primary/30"
+                              ? "border-slate-900 bg-amber-100 text-[#0F172A] ring-2 ring-slate-900/20"
                               : used
-                                ? "border-border bg-muted text-muted-foreground opacity-60"
-                                : "border-border bg-card text-foreground hover:border-primary"
+                                ? "border-slate-200 bg-slate-100 text-slate-400"
+                                : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-500"
                           }`}
                         >
                           <GripVertical className="h-3.5 w-3.5 opacity-60" />
@@ -515,9 +524,11 @@ export function CaSlidePlayer({
                   </div>
                 </div>
 
-                <ol className="space-y-2.5">
+                <ol className="grid min-h-0 flex-1 grid-cols-1 content-center gap-2 sm:grid-cols-2">
                   {config.fill.items.map((row, idx) => {
                     const placed = fillDraft[idx];
+                    const isRowRight = isGraded && (placed || "").trim() === row.answer.trim();
+                    const isRowWrong = isGraded && !isRowRight;
                     const assignWord = (w: string) => {
                       setFillDraft((prev) => {
                         const next = prev.map((x) => (x === w ? null : x));
@@ -530,9 +541,13 @@ export function CaSlidePlayer({
                     return (
                       <li
                         key={row.id}
-                        className="flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-base font-semibold sm:text-lg"
+                        className={`flex flex-wrap items-center gap-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3 py-1.5 text-[clamp(0.88rem,1.2vw,1.06rem)] font-bold text-[#0F172A] shadow-sm ${
+                          idx === config.fill.items.length - 1 && config.fill.items.length % 2 === 1
+                            ? "sm:col-span-2"
+                            : ""
+                        }`}
                       >
-                        <span className="flex-none font-extrabold text-primary">{row.before}</span>
+                        <span className="flex-none font-bold text-[#0F172A]">{row.before}</span>
                         <button
                           type="button"
                           onDragOver={(e) => e.preventDefault()}
@@ -552,12 +567,16 @@ export function CaSlidePlayer({
                               });
                             }
                           }}
-                          className={`min-h-[40px] min-w-[120px] rounded-xl border-2 border-dashed px-3 py-1 text-center font-extrabold transition ${
-                            placed
-                              ? "border-primary bg-primary/15 text-primary"
-                              : selectedWord
-                                ? "border-primary/70 bg-accent/25 text-foreground"
-                                : "border-border bg-muted/40 text-muted-foreground"
+                          className={`min-h-[34px] min-w-[96px] rounded-xl border-2 px-2.5 py-0.5 text-center text-[clamp(0.86rem,1.15vw,1.02rem)] font-bold transition ${
+                            isRowRight
+                              ? "border-[#15803D] bg-[#22C55E] text-white"
+                              : isRowWrong
+                                ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                                : placed
+                                  ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
+                                  : selectedWord
+                                    ? "border-dashed border-slate-800 bg-amber-50 text-[#0F172A]"
+                                    : "border-dashed border-slate-300 bg-[#F8FAFC] text-slate-600"
                           }`}
                         >
                           {placed || "শূন্যস্থান"}
@@ -568,12 +587,12 @@ export function CaSlidePlayer({
                   })}
                 </ol>
 
-                <div className="flex flex-wrap items-center justify-end gap-3">
+                <div className="flex flex-none items-center justify-end gap-3">
                   <button
                     type="button"
                     disabled={isBusy || fillDraft.some((x) => !x)}
                     onClick={() => void handleSubmitFill()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-pop-primary disabled:opacity-45"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
                   >
                     {isBusy ? "সংরক্ষণ হচ্ছে…" : "শূন্যস্থান উত্তর জমা দিন"}
                   </button>
@@ -581,7 +600,7 @@ export function CaSlidePlayer({
               </div>
             )}
 
-            {/* ITEM 7: True / False (5 separate slides) */}
+            {/* ITEM 7: True / False (5 separate slides, crisp white cards + black text) */}
             {slide.kind === "true_false_question" &&
               (() => {
                 const qIdx = slide.questionIndex;
@@ -590,21 +609,36 @@ export function CaSlidePlayer({
                 const answeredCount = tfDraft.filter(Boolean).length;
 
                 return (
-                  <div className="mx-auto max-w-3xl space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted-foreground">
+                  <div className="mx-auto flex h-full min-h-0 max-w-4xl flex-col justify-between gap-2.5 overflow-hidden">
+                    <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3.5 py-1.5 text-[clamp(0.78rem,1vw,0.92rem)] font-bold text-[#0F172A]">
                       <span>বাক্য {toBn(qIdx + 1)} / ৫</span>
-                      <span>নির্বাচিত হয়েছে: {toBn(answeredCount)} / ৫ টি</span>
+                      <span className="tabular-nums">
+                        নির্বাচিত হয়েছে: {toBn(answeredCount)} / ৫ টি
+                      </span>
                     </div>
 
-                    <div className="rounded-2xl border-2 border-primary/35 bg-muted/20 p-5">
-                      <p className="font-display text-xl font-extrabold leading-relaxed text-foreground sm:text-2xl">
+                    <div className="flex min-h-0 flex-1 items-center rounded-2xl border-2 border-slate-200/95 bg-white/96 p-4 shadow-sm">
+                      <p className="font-display text-[clamp(1.2rem,2.1vw,1.75rem)] leading-snug font-bold text-[#0F172A]">
                         {row.statement}
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4">
+                    <div className="grid flex-none grid-cols-2 gap-3.5">
                       {(["শুদ্ধ", "অশুদ্ধ"] as const).map((choice) => {
                         const isSelected = picked === choice;
+                        const isCorrect = row.answer === choice;
+                        const btnStyle = isGraded
+                          ? isSelected && isCorrect
+                            ? "border-[#15803D] bg-[#22C55E] text-white"
+                            : isSelected && !isCorrect
+                              ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                              : isCorrect
+                                ? "border-[#15803D] bg-white/96 text-[#0F172A] ring-2 ring-[#22C55E]"
+                                : "border-slate-200 bg-white/96 text-[#0F172A]"
+                          : isSelected
+                            ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A] ring-2 ring-slate-900/25"
+                            : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]";
+
                         return (
                           <button
                             key={choice}
@@ -616,18 +650,16 @@ export function CaSlidePlayer({
                                 return next;
                               });
                             }}
-                            className={`flex min-h-[76px] items-center justify-center gap-3 rounded-2xl border-3 p-4 font-display text-xl font-extrabold transition ${
-                              isSelected
-                                ? choice === "শুদ্ধ"
-                                  ? "border-emerald-600 bg-emerald-50 text-emerald-900 ring-4 ring-emerald-500/25"
-                                  : "border-rose-600 bg-rose-50 text-rose-900 ring-4 ring-rose-500/25"
-                                : "border-border bg-card hover:border-primary/50"
-                            }`}
+                            className={`flex min-h-[64px] items-center justify-center gap-3 rounded-2xl border-2 p-3.5 font-display text-[clamp(1.1rem,1.65vw,1.4rem)] font-bold shadow-sm transition ${btnStyle}`}
                           >
                             {choice === "শুদ্ধ" ? (
-                              <CheckCircle2 className="h-6 w-6 text-emerald-700" />
+                              <CheckCircle2
+                                className={`h-5 w-5 ${isGraded && isSelected ? "text-white" : "text-[#15803D]"}`}
+                              />
                             ) : (
-                              <X className="h-6 w-6 text-rose-700" />
+                              <X
+                                className={`h-5 w-5 ${isGraded && isSelected ? "text-white" : "text-[#B91C1C]"}`}
+                              />
                             )}
                             <span>{choice}</span>
                           </button>
@@ -635,15 +667,15 @@ export function CaSlidePlayer({
                       })}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                      <span className="text-xs font-semibold text-muted-foreground">
+                    <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3.5 py-1.5">
+                      <span className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
                         পরবর্তী বাক্যে গেলে আগের নির্বাচন সংরক্ষিত থাকে।
                       </span>
                       <button
                         type="button"
                         disabled={isBusy || answeredCount < config.true_false.length}
                         onClick={() => void handleSubmitTrueFalse()}
-                        className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-pop-primary disabled:opacity-45"
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
                       >
                         {isBusy ? "হিসাব হচ্ছে…" : "শুদ্ধ/অশুদ্ধ জমা দিন"}
                       </button>
@@ -652,145 +684,156 @@ export function CaSlidePlayer({
                 );
               })()}
 
-            {/* ITEM 8: Matching (1 slide, 3 columns: Column 1 Left phrases, Column 2 Empty target, Column 3 Right phrases) */}
+            {/* ITEM 8: Matching (3 columns fitted cleanly inside 16:9 1cm safe frame) */}
             {slide.kind === "matching" && (
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-muted-foreground">
-                  <span>
-                    তৃতীয় কলামের অংশটি ক্লিক করে দ্বিতীয় কলামের সঠিক ঘরে বসান অথবা টেনে (Drag & Drop)
-                    আনুন।
-                  </span>
+              <div className="flex h-full min-h-0 flex-col justify-between gap-1.5 overflow-hidden">
+                <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3 py-1 text-[clamp(0.72rem,0.92vw,0.86rem)] font-bold text-[#0F172A]">
+                  <span>তৃতীয় কলামের অংশটি ক্লিক করে দ্বিতীয় কলামের সঠিক ঘরে বসান অথবা টেনে আনুন।</span>
                   <button
                     type="button"
                     onClick={() => {
                       setMatchDraft({});
                       setSelectedRightId(null);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-muted px-2.5 py-1 text-xs font-bold hover:text-foreground"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-[#F8FAFC] px-2 py-0.5 text-[clamp(0.72rem,0.9vw,0.82rem)] font-bold text-[#0F172A] hover:bg-slate-200"
                   >
-                    <RotateCcw className="h-3.5 w-3.5" /> সব মুছুন
+                    <RotateCcw className="h-3 w-3" /> সব মুছুন
                   </button>
                 </div>
 
-                {/* 3-Column Header + Rows */}
-                <div className="grid gap-3 md:grid-cols-3">
-                  {/* Column 1 Header + 5 Left Phrases */}
-                  <div className="space-y-2.5 rounded-2xl border border-border bg-muted/25 p-3">
-                    <p className="border-b border-border pb-1.5 text-center text-xs font-extrabold text-primary">
+                <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 md:grid-cols-3">
+                  {/* Column 1: Left Phrases */}
+                  <div className="flex min-h-0 flex-col justify-between gap-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2 text-[#0F172A] shadow-sm">
+                    <p className="border-b border-slate-200 pb-1 text-center text-[clamp(0.74rem,0.95vw,0.86rem)] font-bold text-[#0F172A]">
                       ১ম কলাম (মূল বাক্যাংশ)
                     </p>
-                    {config.matching.map((pair) => (
-                      <div
-                        key={pair.id}
-                        className="flex min-h-[54px] items-center rounded-xl border border-border bg-card px-3 py-2 text-sm font-bold"
-                      >
-                        {pair.leftText}
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Column 2: Empty Target Drop/Click Column */}
-                  <div className="space-y-2.5 rounded-2xl border-2 border-dashed border-primary/40 bg-primary/5 p-3">
-                    <p className="border-b border-primary/25 pb-1.5 text-center text-xs font-extrabold text-primary">
-                      ২য় কলাম (সঠিক উত্তর এখানে বসান)
-                    </p>
-                    {config.matching.map((pair) => {
-                      const assignedRightId = matchDraft[pair.id];
-                      const assignedRight = assignedRightId
-                        ? rightPairById.get(assignedRightId)
-                        : undefined;
-                      const placeRight = (rightId: string) => {
-                        setMatchDraft((prev) => {
-                          const next = { ...prev };
-                          for (const [k, v] of Object.entries(next)) {
-                            if (v === rightId) delete next[k];
-                          }
-                          next[pair.id] = rightId;
-                          return next;
-                        });
-                        setSelectedRightId(null);
-                      };
-
-                      return (
-                        <button
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-1">
+                      {config.matching.map((pair) => (
+                        <div
                           key={pair.id}
-                          type="button"
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            const rid = e.dataTransfer.getData("text/plain");
-                            if (rid) placeRight(rid);
-                          }}
-                          onClick={() => {
-                            if (selectedRightId) {
-                              placeRight(selectedRightId);
-                            } else if (assignedRightId) {
-                              setMatchDraft((prev) => {
-                                const next = { ...prev };
-                                delete next[pair.id];
-                                return next;
-                              });
-                            }
-                          }}
-                          className={`flex min-h-[54px] w-full items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition ${
-                            assignedRight
-                              ? "border-primary bg-card text-foreground shadow-sm"
-                              : selectedRightId
-                                ? "border-primary border-dashed bg-accent/25 text-foreground"
-                                : "border-dashed border-border bg-card/60 text-muted-foreground"
-                          }`}
+                          className="flex min-h-[34px] flex-1 items-center rounded-xl border border-slate-200 bg-[#F8FAFC] px-2.5 py-1 text-[clamp(0.78rem,1.02vw,0.94rem)] leading-tight font-bold text-[#0F172A]"
                         >
-                          <span className="flex-1">
-                            {assignedRight ? assignedRight.rightText : "এখানে বসান…"}
-                          </span>
-                          {assignedRight && (
-                            <X className="h-4 w-4 shrink-0 text-muted-foreground" />
-                          )}
-                        </button>
-                      );
-                    })}
+                          <span className="line-clamp-2">{pair.leftText}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
 
-                  {/* Column 3: Right Column Phrases */}
-                  <div className="space-y-2.5 rounded-2xl border border-border bg-muted/25 p-3">
-                    <p className="border-b border-border pb-1.5 text-center text-xs font-extrabold text-secondary-foreground">
+                  {/* Column 2: Target Drop/Click Column */}
+                  <div className="flex min-h-0 flex-col justify-between gap-1.5 rounded-2xl border-2 border-slate-300 bg-white/96 p-2 text-[#0F172A] shadow-sm">
+                    <p className="border-b border-slate-200 pb-1 text-center text-[clamp(0.74rem,0.95vw,0.86rem)] font-bold text-[#0F172A]">
+                      ২য় কলাম (সঠিক উত্তর বসান)
+                    </p>
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-1">
+                      {config.matching.map((pair) => {
+                        const assignedRightId = matchDraft[pair.id];
+                        const assignedRight = assignedRightId
+                          ? rightPairById.get(assignedRightId)
+                          : undefined;
+                        const isPairRight = isGraded && assignedRightId === pair.id;
+                        const isPairWrong =
+                          isGraded && Boolean(assignedRightId) && assignedRightId !== pair.id;
+                        const placeRight = (rightId: string) => {
+                          setMatchDraft((prev) => {
+                            const next = { ...prev };
+                            for (const [k, v] of Object.entries(next)) {
+                              if (v === rightId) delete next[k];
+                            }
+                            next[pair.id] = rightId;
+                            return next;
+                          });
+                          setSelectedRightId(null);
+                        };
+
+                        return (
+                          <button
+                            key={pair.id}
+                            type="button"
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              const rid = e.dataTransfer.getData("text/plain");
+                              if (rid) placeRight(rid);
+                            }}
+                            onClick={() => {
+                              if (selectedRightId) {
+                                placeRight(selectedRightId);
+                              } else if (assignedRightId) {
+                                setMatchDraft((prev) => {
+                                  const next = { ...prev };
+                                  delete next[pair.id];
+                                  return next;
+                                });
+                              }
+                            }}
+                            className={`flex min-h-[34px] w-full flex-1 items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1 text-left text-[clamp(0.78rem,1.02vw,0.94rem)] leading-tight font-bold transition ${
+                              isPairRight
+                                ? "border-[#15803D] bg-[#22C55E] text-white"
+                                : isPairWrong
+                                  ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                                  : assignedRight
+                                    ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
+                                    : selectedRightId
+                                      ? "border-dashed border-slate-800 bg-amber-50 text-[#0F172A]"
+                                      : "border-dashed border-slate-300 bg-[#F8FAFC] text-slate-600"
+                            }`}
+                          >
+                            <span className="line-clamp-2 flex-1">
+                              {assignedRight ? assignedRight.rightText : "এখানে বসান…"}
+                            </span>
+                            {assignedRight && (
+                              <X
+                                className={`h-3.5 w-3.5 shrink-0 ${isPairRight || isPairWrong ? "text-white" : "text-slate-600"}`}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Column 3: Right Phrases */}
+                  <div className="flex min-h-0 flex-col justify-between gap-1.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2 text-[#0F172A] shadow-sm">
+                    <p className="border-b border-slate-200 pb-1 text-center text-[clamp(0.74rem,0.95vw,0.86rem)] font-bold text-[#0F172A]">
                       ৩য় কলাম (বাক্যাংশের বাকি অংশ)
                     </p>
-                    {shuffledRight.map((pair) => {
-                      const isUsed = placedRightIdsSet.has(pair.id);
-                      const isActive = selectedRightId === pair.id;
-                      return (
-                        <button
-                          key={pair.id}
-                          type="button"
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData("text/plain", pair.id);
-                            setSelectedRightId(pair.id);
-                          }}
-                          onClick={() => setSelectedRightId(isActive ? null : pair.id)}
-                          className={`flex min-h-[54px] w-full items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold transition ${
-                            isActive
-                              ? "border-primary bg-primary text-primary-foreground ring-2 ring-primary/30"
-                              : isUsed
-                                ? "border-border bg-muted text-muted-foreground opacity-55"
-                                : "border-border bg-card text-foreground hover:border-primary"
-                          }`}
-                        >
-                          <GripVertical className="h-4 w-4 shrink-0 opacity-60" />
-                          <span className="flex-1">{pair.rightText}</span>
-                        </button>
-                      );
-                    })}
+                    <div className="flex min-h-0 flex-1 flex-col justify-between gap-1">
+                      {shuffledRight.map((pair) => {
+                        const isUsed = placedRightIdsSet.has(pair.id);
+                        const isActive = selectedRightId === pair.id;
+                        return (
+                          <button
+                            key={pair.id}
+                            type="button"
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData("text/plain", pair.id);
+                              setSelectedRightId(pair.id);
+                            }}
+                            onClick={() => setSelectedRightId(isActive ? null : pair.id)}
+                            className={`flex min-h-[34px] w-full flex-1 items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-left text-[clamp(0.78rem,1.02vw,0.94rem)] leading-tight font-bold transition ${
+                              isActive
+                                ? "border-slate-900 bg-amber-100 text-[#0F172A] ring-2 ring-slate-900/20"
+                                : isUsed
+                                  ? "border-slate-200 bg-slate-100 text-slate-400"
+                                  : "border-slate-200 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-400"
+                            }`}
+                          >
+                            <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                            <span className="line-clamp-2 flex-1">{pair.rightText}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-3">
+                <div className="flex flex-none items-center justify-end gap-3">
                   <button
                     type="button"
                     disabled={isBusy || Object.keys(matchDraft).length < config.matching.length}
                     onClick={() => void handleSubmitMatching()}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-pop-primary disabled:opacity-45"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
                   >
                     {isBusy ? "হিসাব হচ্ছে…" : "মিলকরণ জমা দিন"}
                   </button>
@@ -799,72 +842,62 @@ export function CaSlidePlayer({
             )}
           </div>
 
-          {/* Teacher Score Correction Bar on Auto-Graded Items */}
-          {viewerIsStaff && itemSpec.autoGraded && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-4 py-2.5">
-              <p className="text-xs font-bold text-foreground">
-                শিক্ষক নম্বর সংশোধন / ম্যানুয়াল নম্বর (০ – {formatCaMarkBn(itemSpec.maxMarks)}):
-              </p>
+          {/* Compact Staff Score Override & Inline Feedback */}
+          {(viewerIsStaff && itemSpec.autoGraded) || errorMsg || statusNotice ? (
+            <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/96 px-3 py-1 text-[clamp(0.72rem,0.9vw,0.84rem)] font-bold text-[#0F172A]">
               <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  max={itemSpec.maxMarks}
-                  step={0.5}
-                  value={teacherAutoOverride}
-                  onChange={(e) => setTeacherAutoOverride(e.target.value)}
-                  className="w-28 rounded-xl border-2 border-border bg-card px-3 py-1.5 text-sm font-bold tabular-nums"
-                />
-                <button
-                  type="button"
-                  disabled={isBusy || teacherAutoOverride.trim() === ""}
-                  onClick={() => void handleTeacherOverrideSubmit()}
-                  className="min-h-[40px] rounded-xl bg-secondary px-4 py-1.5 text-xs font-extrabold text-secondary-foreground shadow-sm disabled:opacity-50"
-                >
-                  নম্বর আপডেট করুন
-                </button>
+                {errorMsg && <span className="text-[#B91C1C]">{errorMsg}</span>}
+                {statusNotice && <span className="text-[#15803D]">{statusNotice}</span>}
+                {!errorMsg && !statusNotice && viewerIsStaff && itemSpec.autoGraded && (
+                  <span>শিক্ষক নম্বর সংশোধন (০ – {formatCaMarkBn(itemSpec.maxMarks)}):</span>
+                )}
               </div>
+              {viewerIsStaff && itemSpec.autoGraded && (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="number"
+                    min={0}
+                    max={itemSpec.maxMarks}
+                    step={0.5}
+                    value={teacherAutoOverride}
+                    onChange={(e) => setTeacherAutoOverride(e.target.value)}
+                    className="h-7 w-20 rounded-lg border border-slate-300 bg-white px-2 text-xs font-bold text-[#0F172A] tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    disabled={isBusy || teacherAutoOverride.trim() === ""}
+                    onClick={() => void handleTeacherOverrideSubmit()}
+                    className="h-7 rounded-lg bg-slate-900 px-2.5 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    আপডেট
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+          ) : null}
 
-          {/* Error / Success Feedback */}
-          {errorMsg && (
-            <div className="rounded-xl border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm font-bold text-destructive">
-              {errorMsg}
-            </div>
-          )}
-          {statusNotice && (
-            <div className="rounded-xl border border-emerald-500/40 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-900">
-              {statusNotice}
-            </div>
-          )}
-
-          {/* Bottom Previous / Next Navigation inside 16:9 Canvas */}
-          <div
-            className={`flex flex-none flex-wrap items-center justify-between gap-3 border-t border-border ${
-              slide.kind === "written" ? "pt-2" : "pt-3"
-            }`}
-          >
+          {/* Bottom Previous / Next Navigation inside High-Contrast Bright Bar */}
+          <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3 py-1.5 text-[#0F172A] shadow-sm">
             <button
               type="button"
               disabled={safeIdx === 0}
               onClick={() => onChangeSlideIdx(Math.max(0, safeIdx - 1))}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border-2 border-border bg-card px-4 py-2 text-sm font-extrabold shadow-pop transition disabled:opacity-40"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-300 bg-[#F8FAFC] px-3 py-1 text-[clamp(0.76rem,0.95vw,0.88rem)] font-bold text-[#0F172A] transition hover:bg-slate-200 disabled:opacity-40"
             >
               <ChevronLeft className="h-4 w-4" /> আগের স্লাইড
             </button>
 
             <div className="flex flex-wrap items-center justify-center gap-1">
-              {slides.map((s, idx) => (
+              {slides.map((_, idx) => (
                 <button
                   key={idx}
                   type="button"
                   onClick={() => onChangeSlideIdx(idx)}
                   aria-label={`স্লাইড ${idx + 1}`}
-                  className={`h-8 min-w-[32px] rounded-lg px-2 text-xs font-bold transition tabular-nums ${
+                  className={`h-7 min-w-[28px] rounded-lg border px-1.5 text-[clamp(0.72rem,0.9vw,0.82rem)] font-bold transition tabular-nums ${
                     idx === safeIdx
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-muted text-muted-foreground hover:bg-muted/80"
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-200"
                   }`}
                 >
                   {toBn(idx + 1)}
@@ -876,7 +909,7 @@ export function CaSlidePlayer({
               type="button"
               disabled={safeIdx === slides.length - 1}
               onClick={() => onChangeSlideIdx(Math.min(slides.length - 1, safeIdx + 1))}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-primary px-4 py-2 text-sm font-extrabold text-primary-foreground shadow-pop-primary transition disabled:opacity-40"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-primary px-3 py-1 text-[clamp(0.76rem,0.95vw,0.88rem)] font-bold text-primary-foreground shadow-sm transition disabled:opacity-40"
             >
               পরের স্লাইড <ChevronRight className="h-4 w-4" />
             </button>

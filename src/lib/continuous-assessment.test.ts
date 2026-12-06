@@ -295,6 +295,7 @@ describe("continuous-assessment rubric structures & marks engine", () => {
     expect(res.ok).toBe(true);
     if (!res.ok) return;
 
+    expect(res.config.slideBackground).toBe("/allicon/slide_background.png");
     expect(res.config.task_1.interactive?.gameType).toBe("dialogue_match");
     expect(res.config.task_1.interactive?.items).toEqual([]);
     expect(res.config.item_4.interactive?.gameType).toBe("creative_sorting");
