@@ -1,13 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  ClipboardCheck,
-  GripVertical,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight, GripVertical, RotateCcw, X } from "lucide-react";
 import { CaIcon } from "@/components/continuous-assessment/CaIcon";
 import { Speak } from "@/components/play/ui";
 import { toBn } from "@/lib/assessment-data";
@@ -48,43 +40,7 @@ export type CaSlidePlayerProps = {
   savingKey: CaItemKey | null;
 };
 
-type WrittenDraftMap = Record<
-  "task_1" | "task_2" | "item_3" | "item_4",
-  {
-    answerText: string;
-    checkedPrompts: boolean[];
-    manualMark: string;
-    teacherNote: string;
-  }
->;
-
-function buildInitialWritten(
-  config: CaLessonConfig,
-  subs: Partial<Record<CaItemKey, CaItemSubmission>>,
-): WrittenDraftMap {
-  const mk = (k: "task_1" | "task_2" | "item_3" | "item_4") => {
-    const prev = subs[k];
-    const ans =
-      (prev?.studentAnswer as { answerText?: string; checkedPrompts?: boolean[] } | null) ?? {};
-    return {
-      answerText: typeof ans.answerText === "string" ? ans.answerText : "",
-      checkedPrompts: Array.isArray(ans.checkedPrompts)
-        ? config[k].prompts.map((_, i) => Boolean(ans.checkedPrompts?.[i]))
-        : config[k].prompts.map(() => false),
-      manualMark: prev?.score !== null && prev?.score !== undefined ? String(prev.score) : "",
-      teacherNote: prev?.teacherNote || "",
-    };
-  };
-  return {
-    task_1: mk("task_1"),
-    task_2: mk("task_2"),
-    item_3: mk("item_3"),
-    item_4: mk("item_4"),
-  };
-}
-
 export function CaSlidePlayer({
-  rubric,
   config,
   slides,
   activeSlideIdx,
@@ -101,9 +57,6 @@ export function CaSlidePlayer({
   const sub = submissions[itemSpec.key];
 
   // Persistent draft states across slide transitions
-  const [writtenDrafts, setWrittenDrafts] = useState<WrittenDraftMap>(() =>
-    buildInitialWritten(config, submissions),
-  );
   const [mcqDraft, setMcqDraft] = useState<(0 | 1 | null)[]>(() => {
     const prev = submissions.mcq?.studentAnswer;
     return Array.isArray(prev)
@@ -154,47 +107,6 @@ export function CaSlidePlayer({
   }, [safeIdx, itemSpec.key, submissions]);
 
   const progressPercent = Math.round(((safeIdx + 1) / slides.length) * 100);
-
-  const handleSaveWritten = async (k: "task_1" | "task_2" | "item_3" | "item_4") => {
-    setErrorMsg(null);
-    setStatusNotice(null);
-    const draft = writtenDrafts[k];
-    let finalScore: number | null = null;
-    let pending = true;
-
-    if (viewerIsStaff && draft.manualMark.trim() !== "") {
-      const checked = clampCaMark(Number(draft.manualMark), itemSpec.maxMarks);
-      if (!checked.ok) {
-        setErrorMsg(checked.error);
-        return;
-      }
-      finalScore = checked.value;
-      pending = false;
-    } else if (!draft.answerText.trim() && !draft.checkedPrompts.some(Boolean)) {
-      setErrorMsg("অনুগ্রহ করে শিক্ষার্থীর কাজের বিবরণ লিখুন বা চেকলিস্ট নির্বাচন করুন।");
-      return;
-    }
-
-    await onSubmitItem({
-      itemOrder: itemSpec.order,
-      itemKey: k,
-      score: finalScore,
-      autoScore: null,
-      maxMarks: itemSpec.maxMarks,
-      pending,
-      studentAnswer: {
-        answerText: draft.answerText.trim(),
-        checkedPrompts: draft.checkedPrompts,
-      },
-      manualOverride: viewerIsStaff && finalScore !== null,
-      ...(draft.teacherNote.trim() ? { teacherNote: draft.teacherNote.trim() } : {}),
-    });
-    setStatusNotice(
-      pending
-        ? "কাজটি সংরক্ষিত হয়েছে এবং শিক্ষকের মূল্যায়নের জন্য জমা হয়েছে ✓"
-        : `প্রাপ্ত নম্বর (${formatCaMarkBn(finalScore!)}/${formatCaMarkBn(itemSpec.maxMarks)}) সংরক্ষিত হয়েছে ✓`,
-    );
-  };
 
   const handleSubmitMcq = async () => {
     setErrorMsg(null);
@@ -377,19 +289,37 @@ export function CaSlidePlayer({
       <div className="relative mx-auto w-full max-w-[1280px] overflow-hidden rounded-3xl border-3 border-primary/40 bg-card shadow-pop md:aspect-video">
         <div className="flex h-full min-h-[420px] flex-col justify-between gap-4 overflow-y-auto bg-gradient-to-b from-card via-card to-muted/25 p-5 sm:p-7">
           {/* Slide Top Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
               <CaIcon iconKey={itemSpec.icon} size={64} />
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-muted-foreground">
-                  {config.className} শ্রেণি · {config.subjectName} · {config.lessonTitle}
-                </p>
-                <h4 className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
-                  {itemSpec.title} (সর্বোচ্চ নম্বর: {formatCaMarkBn(itemSpec.maxMarks)})
-                </h4>
-              </div>
+              {slide.kind === "written" ? (
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h4 className="font-display text-lg font-extrabold text-primary sm:text-xl">
+                    {config[slide.itemKey].workTitle}
+                  </h4>
+                  <p className="text-xs font-semibold text-foreground/85">
+                    বই/সহায়িকা: {config[slide.itemKey].bookName} · অধ্যায়: {config.chapterName},
+                    নির্দিষ্ট পৃষ্ঠা নম্বর: {config[slide.itemKey].pageNumber}।
+                  </p>
+                  <p className="text-[11px] font-medium leading-snug text-muted-foreground">
+                    <span className="font-bold text-foreground/80">মূল্যায়নের ধাপ / নির্দেশনা:</span>{" "}
+                    {config[slide.itemKey].instruction}
+                    {config[slide.itemKey].prompts.length > 0 &&
+                      ` ${config[slide.itemKey].prompts.map((pr) => `• ${pr}`).join(" ")}`}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {config.className} শ্রেণি · {config.subjectName} · {config.lessonTitle}
+                  </p>
+                  <h4 className="font-display text-xl font-extrabold text-foreground sm:text-2xl">
+                    {itemSpec.title} (সর্বোচ্চ নম্বর: {formatCaMarkBn(itemSpec.maxMarks)})
+                  </h4>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {sub && (
                 <span className="inline-flex items-center gap-1 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-extrabold text-primary tabular-nums">
                   <CheckCircle2 className="h-4 w-4" />
@@ -403,119 +333,8 @@ export function CaSlidePlayer({
           </div>
 
           {/* Slide Body by Item Type */}
-          <div className="my-auto space-y-4">
-            {/* ITEMS 1-4: Written / Classwork / Language Comprehension */}
-            {slide.kind === "written" &&
-              (() => {
-                const k = slide.itemKey;
-                const wCfg = config[k];
-                const draft = writtenDrafts[k];
-                const updateW = (patch: Partial<WrittenDraftMap[typeof k]>) => {
-                  setWrittenDrafts((prev) => ({
-                    ...prev,
-                    [k]: { ...prev[k], ...patch },
-                  }));
-                };
-
-                return (
-                  <div className="grid gap-5 lg:grid-cols-[1.05fr_1fr] items-start">
-                    <div className="space-y-3 rounded-2xl border border-border bg-muted/30 p-4">
-                      <div className="space-y-1 text-sm">
-                        <p className="font-extrabold text-primary">{wCfg.workTitle}</p>
-                        <p className="text-xs font-semibold text-muted-foreground">
-                          বই/সহায়িকা: {wCfg.bookName} · অধ্যায়: {config.chapterName}
-                        </p>
-                        <p className="text-xs font-bold text-foreground">
-                          নির্দিষ্ট পৃষ্ঠা নম্বর: {wCfg.pageNumber}
-                        </p>
-                      </div>
-                      <p className="rounded-xl bg-card p-3 text-sm font-medium leading-relaxed text-foreground">
-                        {wCfg.instruction}
-                      </p>
-                      <div className="space-y-2">
-                        <p className="text-xs font-bold text-muted-foreground">
-                          মূল্যায়নের ধাপ / নির্দেশনা:
-                        </p>
-                        {wCfg.prompts.map((pr, idx) => (
-                          <label
-                            key={idx}
-                            className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-card p-2.5 text-sm font-medium hover:border-primary/50"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={Boolean(draft.checkedPrompts[idx])}
-                              onChange={(e) => {
-                                const next = [...draft.checkedPrompts];
-                                next[idx] = e.target.checked;
-                                updateW({ checkedPrompts: next });
-                              }}
-                              className="mt-0.5 h-4 w-4 accent-primary"
-                            />
-                            <span>{pr}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-3 rounded-2xl border border-border bg-card p-4 shadow-sm">
-                      <label className="block space-y-1.5 text-sm font-bold">
-                        <span>শিক্ষার্থীর উত্তর / কাজের সারসংক্ষেপ:</span>
-                        <textarea
-                          rows={4}
-                          value={draft.answerText}
-                          onChange={(e) => updateW({ answerText: e.target.value })}
-                          placeholder="শিক্ষার্থী এখানে উত্তর লিখবে অথবা শিক্ষক কাজের পর্যবেক্ষণ লিখবেন…"
-                          className="w-full rounded-xl border-2 border-border bg-background p-3 text-sm font-medium focus:border-primary focus:outline-none"
-                        />
-                      </label>
-
-                      {viewerIsStaff && (
-                        <div className="grid gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 sm:grid-cols-2">
-                          <label className="space-y-1 text-xs font-bold">
-                            <span>শিক্ষকের নম্বর (০ – {formatCaMarkBn(itemSpec.maxMarks)})</span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={itemSpec.maxMarks}
-                              step={0.5}
-                              value={draft.manualMark}
-                              onChange={(e) => updateW({ manualMark: e.target.value })}
-                              placeholder={`সর্বোচ্চ ${itemSpec.maxMarks}`}
-                              className="w-full rounded-lg border-2 border-border bg-background px-3 py-2 text-sm font-bold tabular-nums"
-                            />
-                          </label>
-                          <label className="space-y-1 text-xs font-bold">
-                            <span>শিক্ষকের মন্তব্য (ঐচ্ছিক)</span>
-                            <input
-                              type="text"
-                              value={draft.teacherNote}
-                              onChange={(e) => updateW({ teacherNote: e.target.value })}
-                              placeholder="ভালো করেছে / আরও অনুশীলন প্রয়োজন"
-                              className="w-full rounded-lg border-2 border-border bg-background px-3 py-2 text-xs font-medium"
-                            />
-                          </label>
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleSaveWritten(k)}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-primary px-5 py-2.5 text-sm font-extrabold text-primary-foreground shadow-pop-primary transition hover:opacity-95 disabled:opacity-50"
-                        >
-                          <ClipboardCheck className="h-4 w-4" />
-                          {isBusy
-                            ? "সংরক্ষণ হচ্ছে…"
-                            : viewerIsStaff && draft.manualMark.trim() !== ""
-                              ? "নম্বরসহ সংরক্ষণ করুন"
-                              : "কাজ জমা দিন"}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
+          <div className={slide.kind === "written" ? "flex-1" : "my-auto space-y-4"}>
+            {/* ITEMS 1-4: Slide body intentionally left empty for upcoming structure */}
 
             {/* ITEM 5: MCQ (5 separate slides, 2 options per question) */}
             {slide.kind === "mcq_question" &&
