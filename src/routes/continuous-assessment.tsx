@@ -158,8 +158,9 @@ function ContinuousAssessmentPage() {
         subjectName: subj.name,
         chapterName,
         period: activePeriod,
+        chapterKey: `${cIdx}/${sIdx}/${kIdx}`,
       }),
-    [cls.name, subj.name, chapterName, activePeriod],
+    [cls.name, subj.name, chapterName, activePeriod, cIdx, sIdx, kIdx],
   );
 
   const [savedConfig, setSavedConfig] = useState<CaLessonConfig | null>(null);
@@ -192,13 +193,13 @@ function ContinuousAssessmentPage() {
   useEffect(() => {
     let cancelled = false;
     setSavedConfig(null);
-    fetchCaConfig(cIdx, sIdx, kIdx, pIdx).then((cfg) => {
+    fetchCaConfig(cIdx, sIdx, kIdx, pIdx, defaultConfig).then((cfg) => {
       if (!cancelled) setSavedConfig(cfg);
     });
     return () => {
       cancelled = true;
     };
-  }, [cIdx, sIdx, kIdx, pIdx]);
+  }, [cIdx, sIdx, kIdx, pIdx, defaultConfig]);
 
   const refreshSubmissions = useCallback(async () => {
     const map = await readCaSubmissions({

@@ -158,4 +158,31 @@ describe("continuous-assessment rubric structures & marks engine", () => {
     expect(id1).toBeLessThan(2_147_483_647);
     expect(id1).not.toBe(id2);
   });
+
+  it("migrates legacy built-in chapter assessments (0/3/0 and 1/3/20) into CaLessonConfig structure", () => {
+    const c1 = buildDefaultCaConfig({
+      className: "প্রথম",
+      subjectName: "সামাজিক বিজ্ঞান ও প্রাথমিক বিজ্ঞান",
+      chapterName: "প্রথম অধ্যায়: আমাদের পরিবেশ",
+      chapterKey: "0/3/0",
+    });
+    expect(c1.task_1.workTitle).toContain("আমার চারপাশের উপাদান চিনি");
+    expect(c1.mcq).toHaveLength(5);
+    expect(c1.mcq[0]!.options).toHaveLength(2);
+    expect(c1.fill.items).toHaveLength(5);
+    expect(c1.true_false).toHaveLength(5);
+    expect(c1.matching).toHaveLength(5);
+
+    const c2 = buildDefaultCaConfig({
+      className: "দ্বিতীয়",
+      subjectName: "সামাজিক বিজ্ঞান ও প্রাথমিক বিজ্ঞান",
+      chapterName: "একবিংশ অধ্যায়: জরুরি পরিস্থিতিতে করণীয়",
+      chapterKey: "1/3/20",
+    });
+    expect(c2.task_1.workTitle).toContain("অগ্নিকাণ্ডে করণীয়");
+    expect(c2.mcq[1]!.question).toContain("জরুরি সেবার");
+    expect(c2.fill.wordBank).toContain("অগ্নিকাণ্ড");
+    expect(c2.true_false).toHaveLength(5);
+    expect(c2.matching).toHaveLength(5);
+  });
 });

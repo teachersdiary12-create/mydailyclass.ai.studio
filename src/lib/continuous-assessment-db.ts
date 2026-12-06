@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import {
   caItemId,
+  convertLegacyToolToCaConfig,
   roundCaMark,
   validateCaLessonConfig,
   type CaItemKey,
@@ -42,6 +43,7 @@ export async function fetchCaConfig(
   s: number,
   k: number,
   p: number,
+  baseConfig?: CaLessonConfig,
 ): Promise<CaLessonConfig | null> {
   try {
     const key = configKey(c, s, k, p);
@@ -60,9 +62,27 @@ export async function fetchCaConfig(
   if (typeof window !== "undefined") {
     try {
       const raw = localStorage.getItem(`${LOCAL_CONFIG_PREFIX}:${c}/${s}/${k}/${p}`);
-      if (raw) return validateCaLessonConfig(JSON.parse(raw));
+      if (raw) {
+        const parsed = validateCaLessonConfig(JSON.parse(raw));
+        if (parsed) return parsed;
+      }
     } catch {
       // ignore localStorage failure
+    }
+  }
+  if (baseConfig) {
+    try {
+      const { data: legacyRow } = await supabase
+        .from("chapter_tools")
+        .select("data")
+        .eq("chapter_key", `${c}/${s}/${k}`)
+        .eq("published", true)
+        .maybeSingle();
+      if (legacyRow?.data) {
+        return convertLegacyToolToCaConfig(legacyRow.data, baseConfig);
+      }
+    } catch {
+      // ignore legacy lookup errors
     }
   }
   return null;

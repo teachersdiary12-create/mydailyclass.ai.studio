@@ -1,4 +1,29 @@
 import type { Period } from "./periods";
+import {
+  EXPLORE,
+  FILL,
+  ITEMS,
+  MATCH_A,
+  MATCH_B,
+  MCQ,
+  SORT_ITEMS,
+  TF,
+  WORD_BANK,
+} from "./assessment-data";
+import {
+  BINS_FIRE,
+  BINS_WATER,
+  C2_FILL,
+  C2_ITEMS,
+  C2_MATCH,
+  C2_MCQ,
+  C2_TF,
+  C2_WORDS,
+  FLOW,
+  ROLEPLAY,
+  type Q,
+} from "./c2ch22-data";
+import { validateTool, type Tool } from "./tool-schema";
 
 export type CaRubricSchemeId = "class_1_2_all_50" | "class_3_5_general_30" | "class_3_5_special_50";
 
@@ -547,17 +572,258 @@ function cleanTopicLabel(chapterName: string, lessonTitle?: string): string {
   return raw.replace(/^পাঠ\s*শিরোনাম\s*(?::|ঃ|-)*\s*/i, "").trim();
 }
 
+function toTwoOptionMcq(qs: Q[]): CaMcqQuestion[] {
+  return qs.slice(0, 5).map((q, idx) => {
+    const correctOpt = q.answer;
+    const wrongOpt = q.options.map((o) => o[0]).find((opt) => opt !== correctOpt) || "অন্য বিকল্প";
+    const placeFirst = idx % 2 === 0;
+    return {
+      id: `mcq_${idx + 1}`,
+      question: q.q,
+      options: placeFirst ? [correctOpt, wrongOpt] : [wrongOpt, correctOpt],
+      correctIndex: placeFirst ? 0 : 1,
+    };
+  });
+}
+
+function convertMatchObject(m: {
+  left: { id: string; label: string }[];
+  right: { id: string; label: string }[];
+  answer: Record<string, string>;
+}): CaMatchPair[] {
+  const rightById = new Map(m.right.map((r) => [r.id, r.label]));
+  return m.left.slice(0, 5).map((l, idx) => ({
+    id: `m_${idx + 1}`,
+    leftText: l.label,
+    rightText: rightById.get(m.answer[l.id] || "") || m.right[idx]?.label || l.label,
+  }));
+}
+
+export function convertLegacyToolToCaConfig(
+  rawTool: unknown,
+  base: CaLessonConfig,
+): CaLessonConfig {
+  const parsed = validateTool(rawTool);
+  if (!parsed.ok) return base;
+  const tool: Tool = parsed.tool;
+  const next: CaLessonConfig = structuredClone(base);
+
+  const guideItems = tool.items.filter((i) => i.section === "guide");
+  const classItems = tool.items.filter((i) => i.section === "classroom");
+  const pracItems = tool.items.filter((i) => i.section === "practical");
+
+  if (guideItems[0]) {
+    next.task_1 = {
+      ...next.task_1,
+      workTitle: guideItems[0].title,
+      instruction: guideItems[0].instruction,
+    };
+  }
+  if (guideItems[1]) {
+    next.task_2 = {
+      ...next.task_2,
+      workTitle: guideItems[1].title,
+      instruction: guideItems[1].instruction,
+    };
+  }
+  if (classItems[0]) {
+    next.item_3 = {
+      ...next.item_3,
+      workTitle: classItems[0].title,
+      instruction: classItems[0].instruction,
+    };
+  }
+  if (pracItems[0]) {
+    next.item_4 = {
+      ...next.item_4,
+      workTitle: pracItems[0].title,
+      instruction: pracItems[0].instruction,
+    };
+  }
+
+  const mcqItem = tool.items.find((i) => i.kind === "mcq");
+  if (mcqItem && Array.isArray(mcqItem.data?.qs) && mcqItem.data.qs.length > 0) {
+    const converted = toTwoOptionMcq(mcqItem.data.qs as Q[]);
+    while (converted.length < 5 && next.mcq[converted.length]) {
+      converted.push(next.mcq[converted.length]!);
+    }
+    next.mcq = converted;
+  }
+
+  const fillItem = tool.items.find((i) => i.kind === "fill");
+  if (fillItem && Array.isArray(fillItem.data?.items) && fillItem.data.items.length > 0) {
+    const fi = fillItem.data.items as { before: string; after: string; accept: string[] }[];
+    const rows: CaFillBlankRow[] = fi.slice(0, 5).map((r, idx) => ({
+      id: `fb_${idx + 1}`,
+      before: r.before,
+      after: r.after,
+      answer: r.accept[0] || "",
+    }));
+    while (rows.length < 5 && next.fill.items[rows.length]) {
+      rows.push(next.fill.items[rows.length]!);
+    }
+    const wb =
+      Array.isArray(fillItem.data.words) && fillItem.data.words.length > 0
+        ? (fillItem.data.words as string[]).slice(0, 6)
+        : rows.map((r) => r.answer).filter(Boolean);
+    next.fill = { wordBank: wb, items: rows };
+  }
+
+  const tfItem = tool.items.find((i) => i.kind === "tf");
+  if (tfItem && Array.isArray(tfItem.data?.qs) && tfItem.data.qs.length > 0) {
+    const rows: CaTrueFalseRow[] = (tfItem.data.qs as Q[]).slice(0, 5).map((q, idx) => ({
+      id: `tf_${idx + 1}`,
+      statement: q.q,
+      answer: q.answer === "অশুদ্ধ" ? "অশুদ্ধ" : "শুদ্ধ",
+    }));
+    while (rows.length < 5 && next.true_false[rows.length]) {
+      rows.push(next.true_false[rows.length]!);
+    }
+    next.true_false = rows;
+  }
+
+  const matchItem = tool.items.find((i) => i.kind === "match");
+  if (
+    matchItem &&
+    Array.isArray(matchItem.data?.left) &&
+    Array.isArray(matchItem.data?.right) &&
+    matchItem.data?.answer
+  ) {
+    const pairs = convertMatchObject(matchItem.data);
+    while (pairs.length < 5 && next.matching[pairs.length]) {
+      pairs.push(next.matching[pairs.length]!);
+    }
+    next.matching = pairs;
+  }
+
+  return next;
+}
+
 export function buildDefaultCaConfig(ctx: {
   className: string;
   subjectName: string;
   chapterName: string;
   period?: Period | undefined;
+  chapterKey?: string | undefined;
 }): CaLessonConfig {
   const topic = cleanTopicLabel(ctx.chapterName, ctx.period?.title);
   const tbPage = cleanPageLabel(ctx.period?.tb);
   const tgPage = cleanPageLabel(ctx.period?.tg);
   const isEnglish = ctx.subjectName.toLowerCase().includes("english");
   const isMath = ctx.subjectName.includes("গণিত");
+
+  if (ctx.chapterKey === "0/3/0") {
+    return {
+      version: 1,
+      className: ctx.className,
+      subjectName: ctx.subjectName,
+      chapterName: ctx.chapterName,
+      lessonTitle: topic,
+      task_1: {
+        workTitle: `কাজ–০১: ${ITEMS[0]!.title}`,
+        bookName: `${ctx.subjectName} (${ctx.className} শ্রেণি)`,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: ITEMS[0]!.instruction,
+        prompts: SORT_ITEMS.slice(0, 5).map(
+          (s) => `${s.label} — ${s.group === "n" ? "প্রাকৃতিক" : "সামাজিক"} উপাদান`,
+        ),
+      },
+      task_2: {
+        workTitle: `কাজ–০২: ${ITEMS[1]!.title}`,
+        bookName: `শিক্ষক সহায়িকা ও পাঠ্যবই — ${ctx.subjectName}`,
+        pageNumber: tgPage || tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: ITEMS[1]!.instruction,
+        prompts: MATCH_A.left.map((l, i) => `${l.label} → ${MATCH_A.right[i]?.label ?? ""}`),
+      },
+      item_3: {
+        workTitle: `আইটেম–০৩: ${ITEMS[2]!.title}`,
+        bookName: ctx.subjectName,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: ITEMS[2]!.instruction,
+        prompts: EXPLORE.slice(0, 5).map((e) => `বিদ্যালয়ের পরিবেশে '${e.label}' চিহ্নিত করেছে`),
+      },
+      item_4: {
+        workTitle: `আইটেম–০৪: ${ITEMS[3]!.title}`,
+        bookName: ctx.subjectName,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: ITEMS[3]!.instruction,
+        prompts: [
+          "কমপক্ষে দুটি প্রাকৃতিক পরিবেশের উপাদান যুক্ত ও বর্ণনা করেছে।",
+          "কমপক্ষে দুটি সামাজিক পরিবেশের উপাদান যুক্ত ও বর্ণনা করেছে।",
+        ],
+      },
+      mcq: toTwoOptionMcq(MCQ),
+      fill: {
+        wordBank: WORD_BANK.slice(0, 5),
+        items: FILL.map((f, idx) => ({
+          id: `fb_${idx + 1}`,
+          before: f.before || `${idx + 1}.`,
+          after: f.after,
+          answer: f.accept[0]!,
+        })),
+      },
+      true_false: TF.map((t, idx) => ({
+        id: `tf_${idx + 1}`,
+        statement: `${idx + 1}. ${t.s}`,
+        answer: t.a === "অশুদ্ধ" ? "অশুদ্ধ" : "শুদ্ধ",
+      })),
+      matching: convertMatchObject(MATCH_B),
+    };
+  }
+
+  if (ctx.chapterKey === "1/3/20") {
+    return {
+      version: 1,
+      className: ctx.className,
+      subjectName: ctx.subjectName,
+      chapterName: ctx.chapterName,
+      lessonTitle: topic,
+      task_1: {
+        workTitle: `কাজ–০১: ${C2_ITEMS[0]!.title}`,
+        bookName: `${ctx.subjectName} (${ctx.className} শ্রেণি)`,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: C2_ITEMS[0]!.instruction,
+        prompts: BINS_FIRE.cards.slice(0, 4).map((c) => c.label),
+      },
+      task_2: {
+        workTitle: `কাজ–০২: ${C2_ITEMS[1]!.title}`,
+        bookName: `শিক্ষক সহায়িকা ও পাঠ্যবই — ${ctx.subjectName}`,
+        pageNumber: tgPage || tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: C2_ITEMS[1]!.instruction,
+        prompts: BINS_WATER.cards.slice(0, 4).map((c) => c.label),
+      },
+      item_3: {
+        workTitle: `আইটেম–০৩: ${C2_ITEMS[2]!.title}`,
+        bookName: ctx.subjectName,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: C2_ITEMS[2]!.instruction,
+        prompts: ROLEPLAY.cards.slice(0, 4).map((c) => c.label),
+      },
+      item_4: {
+        workTitle: `আইটেম–০৪: ${C2_ITEMS[3]!.title}`,
+        bookName: ctx.subjectName,
+        pageNumber: tbPage || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+        instruction: C2_ITEMS[3]!.instruction,
+        prompts: FLOW.cards.slice(0, 4).map((c) => c.label),
+      },
+      mcq: toTwoOptionMcq(C2_MCQ),
+      fill: {
+        wordBank: C2_WORDS,
+        items: C2_FILL.map((f, idx) => ({
+          id: `fb_${idx + 1}`,
+          before: f.before || `${idx + 1}.`,
+          after: f.after,
+          answer: f.accept[0]!,
+        })),
+      },
+      true_false: C2_TF.map((t, idx) => ({
+        id: `tf_${idx + 1}`,
+        statement: `${idx + 1}. ${t.q}`,
+        answer: t.answer === "অশুদ্ধ" ? "অশুদ্ধ" : "শুদ্ধ",
+      })),
+      matching: convertMatchObject(C2_MATCH),
+    };
+  }
 
   const task1: CaWrittenItemConfig = {
     workTitle: `পাঠ্যপুস্তক কাজ–০১: ${topic}`,
