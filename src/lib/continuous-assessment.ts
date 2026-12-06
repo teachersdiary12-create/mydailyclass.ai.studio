@@ -373,12 +373,42 @@ export type CaMatchPair = {
   rightText: string;
 };
 
+export type CaInteractiveGameType =
+  "dialogue_match" | "sentence_builder" | "tap_choice" | "counting_match" | "creative_sorting";
+
+export type CaInteractiveItem = {
+  id?: string | undefined;
+  prompt?: string | undefined;
+  question?: string | undefined;
+  speechText?: string | undefined;
+  image?: string | undefined;
+  objectImage?: string | undefined;
+  icon?: string | undefined;
+  label?: string | undefined;
+  count?: number | undefined;
+  options?: string[] | undefined;
+  correctIndex?: number | undefined;
+  correctSentence?: string | undefined;
+  isCorrect?: boolean | undefined;
+  audioText?: string | undefined;
+};
+
+export type CaInteractiveConfig = {
+  title?: string | undefined;
+  gameType: CaInteractiveGameType;
+  marks?: number | undefined;
+  image?: string | undefined;
+  lang?: "bn-BD" | "en-US" | undefined;
+  items?: CaInteractiveItem[] | undefined;
+};
+
 export type CaWrittenItemConfig = {
   workTitle: string;
   bookName: string;
   pageNumber: string;
   instruction: string;
   prompts: string[];
+  interactive?: CaInteractiveConfig | undefined;
 };
 
 export type CaLessonConfig = {
@@ -559,6 +589,112 @@ export function scoreCaMatching(
   if (!pairs.length) return 0;
   const correct = pairs.filter((pair) => placedRightIds[pair.id] === pair.id).length;
   return roundCaMark((correct / pairs.length) * maxMarks);
+}
+
+const VALID_INTERACTIVE_GAME_TYPES: ReadonlySet<CaInteractiveGameType> = new Set([
+  "dialogue_match",
+  "sentence_builder",
+  "tap_choice",
+  "counting_match",
+  "creative_sorting",
+]);
+
+export function resolveCaWebpAsset(
+  rawPath?: string,
+  fallback = "/allicon/slidetitle_icons/icon_excersize.webp",
+): string {
+  const s = (rawPath || "").trim();
+  if (!s) return fallback;
+  if (
+    s.startsWith("/allicon/") ||
+    s.startsWith("http://") ||
+    s.startsWith("https://") ||
+    s.startsWith("/")
+  ) {
+    return s;
+  }
+  const clean = s.replace(/^\.?\//, "");
+  return clean.startsWith("allicon/") ? `/${clean}` : `/allicon/${clean}`;
+}
+
+export function scoreCaInteractiveChoice(
+  selectedIndices: (number | null)[],
+  items: CaInteractiveItem[],
+  maxMarks: number,
+): number {
+  if (!items.length) return roundCaMark(maxMarks);
+  let gradable = 0;
+  let correct = 0;
+  items.forEach((item, idx) => {
+    if (
+      typeof item.correctIndex === "number" &&
+      Array.isArray(item.options) &&
+      item.options.length > 0
+    ) {
+      gradable++;
+      if (selectedIndices[idx] === item.correctIndex) correct++;
+    }
+  });
+  if (gradable === 0) return roundCaMark(maxMarks);
+  return roundCaMark((correct / gradable) * maxMarks);
+}
+
+export function scoreCaInteractiveSorting(
+  selectedKeys: Set<string> | string[],
+  items: CaInteractiveItem[],
+  maxMarks: number,
+): {
+  score: number;
+  allValidSelected: boolean;
+  wrongSelectedCount: number;
+  validTotal: number;
+  validSelected: number;
+} {
+  const chosen = selectedKeys instanceof Set ? selectedKeys : new Set(selectedKeys);
+  const validIndices: string[] = [];
+  let validSelected = 0;
+  let wrongSelectedCount = 0;
+
+  items.forEach((item, idx) => {
+    const key = item.id || String(idx);
+    const isValid = item.isCorrect !== false;
+    if (isValid) {
+      validIndices.push(key);
+      if (chosen.has(key)) validSelected++;
+    } else if (chosen.has(key)) {
+      wrongSelectedCount++;
+    }
+  });
+
+  if (validIndices.length === 0) {
+    return {
+      score: roundCaMark(maxMarks),
+      allValidSelected: true,
+      wrongSelectedCount: 0,
+      validTotal: 0,
+      validSelected: 0,
+    };
+  }
+
+  const allValidSelected = validSelected === validIndices.length && wrongSelectedCount === 0;
+  if (allValidSelected) {
+    return {
+      score: roundCaMark(maxMarks),
+      allValidSelected: true,
+      wrongSelectedCount: 0,
+      validTotal: validIndices.length,
+      validSelected,
+    };
+  }
+
+  const net = Math.max(0, validSelected - wrongSelectedCount * 0.5);
+  return {
+    score: roundCaMark((net / validIndices.length) * maxMarks),
+    allValidSelected: false,
+    wrongSelectedCount,
+    validTotal: validIndices.length,
+    validSelected,
+  };
 }
 
 function cleanPageLabel(rawPage?: string): string {
@@ -1256,6 +1392,75 @@ export function validateCaLessonConfigDetailed(
 
   const strVal = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
+  const parseInteractive = (rawInt: unknown): CaInteractiveConfig | undefined => {
+    if (!rawInt || typeof rawInt !== "object" || Array.isArray(rawInt)) return undefined;
+    const obj = rawInt as Record<string, unknown>;
+    const rawType = strVal(obj["gameType"]) as CaInteractiveGameType;
+    const gameType: CaInteractiveGameType = VALID_INTERACTIVE_GAME_TYPES.has(rawType)
+      ? rawType
+      : "tap_choice";
+    const title = strVal(obj["title"]);
+    const image = strVal(obj["image"]);
+    const marksRaw =
+      typeof obj["marks"] === "number" && Number.isFinite(obj["marks"]) ? obj["marks"] : undefined;
+    const langRaw = obj["lang"] === "en-US" || obj["lang"] === "bn-BD" ? obj["lang"] : undefined;
+    const rawItems = Array.isArray(obj["items"]) ? obj["items"] : [];
+    const items: CaInteractiveItem[] = rawItems
+      .filter((it): it is Record<string, unknown> =>
+        Boolean(it && typeof it === "object" && !Array.isArray(it)),
+      )
+      .map((it, idx) => {
+        const opts = Array.isArray(it["options"])
+          ? it["options"]
+              .map((o) => (typeof o === "string" || typeof o === "number" ? String(o).trim() : ""))
+              .filter(Boolean)
+          : undefined;
+        const countNum =
+          typeof it["count"] === "number" && Number.isFinite(it["count"])
+            ? Math.max(1, Math.min(20, Math.round(it["count"])))
+            : undefined;
+        const correctIdx =
+          typeof it["correctIndex"] === "number" && Number.isFinite(it["correctIndex"])
+            ? Math.max(0, Math.round(it["correctIndex"]))
+            : undefined;
+        const itemId = strVal(it["id"]) || `it_${idx + 1}`;
+        const prompt = strVal(it["prompt"]);
+        const question = strVal(it["question"]);
+        const speechText = strVal(it["speechText"]);
+        const itemImage = strVal(it["image"]);
+        const objectImage = strVal(it["objectImage"]);
+        const icon = strVal(it["icon"]);
+        const label = strVal(it["label"]);
+        const correctSentence = strVal(it["correctSentence"]);
+        const audioText = strVal(it["audioText"]);
+        return {
+          id: itemId,
+          ...(prompt ? { prompt } : {}),
+          ...(question ? { question } : {}),
+          ...(speechText ? { speechText } : {}),
+          ...(itemImage ? { image: itemImage } : {}),
+          ...(objectImage ? { objectImage } : {}),
+          ...(icon ? { icon } : {}),
+          ...(label ? { label } : {}),
+          ...(countNum !== undefined ? { count: countNum } : {}),
+          ...(opts ? { options: opts } : {}),
+          ...(correctIdx !== undefined ? { correctIndex: correctIdx } : {}),
+          ...(correctSentence ? { correctSentence } : {}),
+          ...(typeof it["isCorrect"] === "boolean" ? { isCorrect: it["isCorrect"] } : {}),
+          ...(audioText ? { audioText } : {}),
+        };
+      });
+
+    return {
+      gameType,
+      ...(title ? { title } : {}),
+      ...(marksRaw !== undefined ? { marks: marksRaw } : {}),
+      ...(image ? { image } : {}),
+      ...(langRaw ? { lang: langRaw } : {}),
+      items,
+    };
+  };
+
   const parseWritten = (
     key: "task_1" | "task_2" | "item_3" | "item_4",
     label: string,
@@ -1265,17 +1470,23 @@ export function validateCaLessonConfigDetailed(
       errors.push(`${label} (${key}) অংশটি পাওয়া যায়নি।`);
       return null;
     }
+    const interactive = parseInteractive(w["interactive"]);
     const workTitle = strVal(w["workTitle"]);
     const instruction = strVal(w["instruction"]);
-    if (!workTitle) errors.push(`${label} (${key}): workTitle খালি রাখা যাবে না।`);
-    if (!instruction) errors.push(`${label} (${key}): instruction খালি রাখা যাবে না।`);
+    // Never fail validation when optional interactive config is supplied (even with empty title/items)
+    if (!interactive) {
+      if (!workTitle) errors.push(`${label} (${key}): workTitle খালি রাখা যাবে না।`);
+      if (!instruction) errors.push(`${label} (${key}): instruction খালি রাখা যাবে না।`);
+    }
     const promptsRaw = Array.isArray(w["prompts"]) ? w["prompts"] : [];
     return {
-      workTitle: workTitle || label,
+      workTitle: workTitle || interactive?.title || label,
       bookName: strVal(w["bookName"]) || fallbackMeta?.subjectName || "পাঠ্যপুস্তক",
       pageNumber: strVal(w["pageNumber"]) || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
-      instruction: instruction || "শিক্ষকের নির্দেশনা অনুযায়ী কাজটি সম্পন্ন করো।",
+      instruction:
+        instruction || interactive?.title || "খেলার মাধ্যমে নির্দেশনা অনুযায়ী কাজটি সম্পন্ন করো।",
       prompts: promptsRaw.map(strVal).filter(Boolean),
+      ...(interactive ? { interactive } : {}),
     };
   };
 
@@ -1419,7 +1630,8 @@ export const CA_AI_PROMPT = `তুমি প্রাথমিক বিদ্�
 
 নিয়মাবলি:
 - version: অবশ্যই 1 হবে।
-- task_1 (কাজ-০১), task_2 (কাজ-০২), item_3 (আইটেম-০৩), item_4 (আইটেম-০৪): প্রতিটি অবজেক্টে workTitle, bookName, pageNumber, instruction এবং prompts (২-৩টি ধাপ) থাকবে।
+- task_1 (কাজ-০১), task_2 (কাজ-০২), item_3 (আইটেম-০৩), item_4 (আইটেম-০৪): প্রতিটি অবজেক্টে workTitle, bookName, pageNumber, instruction, prompts (২-৩টি ধাপ) এবং ঐচ্ছিক interactive ({ title, gameType, marks, image, items }) থাকতে পারে।
+- interactive.gameType হতে পারে: dialogue_match, sentence_builder, tap_choice, counting_match, creative_sorting।
 - mcq: ঠিক ৫টি প্রশ্ন, প্রতিটি প্রশ্নে ২টি করে বিকল্প (options: [ক, খ]) এবং সঠিক উত্তর সূচক (correctIndex: 0 অথবা 1)।
 - fill: wordBank-এ ৫টি শব্দ এবং items-এ ৫টি শূন্যস্থান ({ id, before, after, answer }) যেখানে প্রতিটি answer অবশ্যই wordBank-এ থাকবে।
 - true_false: ঠিক ৫টি বাক্য ({ id, statement, answer }), যেখানে answer হবে "শুদ্ধ" অথবা "অশুদ্ধ"।

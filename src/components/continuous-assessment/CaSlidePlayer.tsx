@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, ChevronLeft, ChevronRight, GripVertical, RotateCcw, X } from "lucide-react";
 import { CaIcon } from "@/components/continuous-assessment/CaIcon";
+import { CaInteractiveStage } from "@/components/continuous-assessment/CaInteractiveStage";
 import { Speak } from "@/components/play/ui";
 import { toBn } from "@/lib/assessment-data";
 import {
@@ -286,25 +287,53 @@ export function CaSlidePlayer({
       </div>
 
       {/* 16:9 Interactive Slide Stage */}
-      <div className="relative mx-auto w-full max-w-[1280px] overflow-hidden rounded-3xl border-3 border-primary/40 bg-card shadow-pop md:aspect-video">
-        <div className="flex h-full min-h-[420px] flex-col justify-between gap-4 overflow-y-auto bg-gradient-to-b from-card via-card to-muted/25 p-5 sm:p-7">
+      <div
+        className={`relative mx-auto w-full max-w-[1280px] overflow-hidden rounded-3xl border-3 border-primary/40 bg-card shadow-pop ${
+          slide.kind === "written" ? "aspect-video" : "md:aspect-video"
+        }`}
+      >
+        <div
+          className={
+            slide.kind === "written"
+              ? "flex h-full w-full flex-col justify-between gap-2 overflow-hidden bg-gradient-to-b from-card via-card to-muted/25 p-3.5 sm:p-5"
+              : "flex h-full min-h-[420px] flex-col justify-between gap-4 overflow-y-auto bg-gradient-to-b from-card via-card to-muted/25 p-5 sm:p-7"
+          }
+        >
           {/* Slide Top Header */}
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+          <div
+            className={`flex flex-wrap items-start justify-between gap-3 border-b border-border ${
+              slide.kind === "written" && config[slide.itemKey].interactive ? "pb-2" : "pb-3"
+            }`}
+          >
             <div className="flex min-w-0 flex-1 items-start gap-3">
-              <CaIcon iconKey={itemSpec.icon} size={64} />
+              <CaIcon
+                iconKey={itemSpec.icon}
+                size={slide.kind === "written" && config[slide.itemKey].interactive ? 48 : 64}
+              />
               {slide.kind === "written" ? (
-                <div className="min-w-0 flex-1 space-y-1">
-                  <h4 className="font-display text-lg font-extrabold text-primary sm:text-xl">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <h4
+                    className={`font-display font-extrabold text-primary ${
+                      config[slide.itemKey].interactive
+                        ? "truncate text-base sm:text-lg"
+                        : "text-lg sm:text-xl"
+                    }`}
+                  >
                     {config[slide.itemKey].workTitle}
                   </h4>
-                  <p className="text-xs font-semibold text-foreground/85">
+                  <p className="truncate text-[11px] font-semibold text-foreground/85 sm:text-xs">
                     বই/সহায়িকা: {config[slide.itemKey].bookName} · অধ্যায়: {config.chapterName},
                     নির্দিষ্ট পৃষ্ঠা নম্বর: {config[slide.itemKey].pageNumber}।
                   </p>
-                  <p className="text-[11px] font-medium leading-snug text-muted-foreground">
+                  <p
+                    className={`text-[11px] font-medium leading-snug text-muted-foreground ${
+                      config[slide.itemKey].interactive ? "line-clamp-1" : ""
+                    }`}
+                  >
                     <span className="font-bold text-foreground/80">মূল্যায়নের ধাপ / নির্দেশনা:</span>{" "}
                     {config[slide.itemKey].instruction}
-                    {config[slide.itemKey].prompts.length > 0 &&
+                    {!config[slide.itemKey].interactive &&
+                      config[slide.itemKey].prompts.length > 0 &&
                       ` ${config[slide.itemKey].prompts.map((pr) => `• ${pr}`).join(" ")}`}
                   </p>
                 </div>
@@ -333,8 +362,33 @@ export function CaSlidePlayer({
           </div>
 
           {/* Slide Body by Item Type */}
-          <div className={slide.kind === "written" ? "flex-1" : "my-auto space-y-4"}>
-            {/* ITEMS 1-4: Slide body intentionally left empty for upcoming structure */}
+          <div
+            className={
+              slide.kind === "written" ? "min-h-0 flex-1 overflow-hidden" : "my-auto space-y-4"
+            }
+          >
+            {/* ITEMS 1-4: Zero-typing interactive game stage when interactive config is present; backward-compatible header-only fallback when omitted */}
+            {slide.kind === "written" && config[slide.itemKey].interactive && (
+              <CaInteractiveStage
+                subjectName={config.subjectName}
+                itemSpec={itemSpec}
+                wCfg={config[slide.itemKey]}
+                submission={sub}
+                isBusy={isBusy}
+                onSubmitScore={async ({ score, autoScore, studentAnswer }) => {
+                  setErrorMsg(null);
+                  await onSubmitItem({
+                    itemOrder: itemSpec.order,
+                    itemKey: slide.itemKey,
+                    score,
+                    autoScore,
+                    maxMarks: itemSpec.maxMarks,
+                    pending: false,
+                    studentAnswer,
+                  });
+                }}
+              />
+            )}
 
             {/* ITEM 5: MCQ (5 separate slides, 2 options per question) */}
             {slide.kind === "mcq_question" &&
@@ -786,7 +840,11 @@ export function CaSlidePlayer({
           )}
 
           {/* Bottom Previous / Next Navigation inside 16:9 Canvas */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+          <div
+            className={`flex flex-none flex-wrap items-center justify-between gap-3 border-t border-border ${
+              slide.kind === "written" ? "pt-2" : "pt-3"
+            }`}
+          >
             <button
               type="button"
               disabled={safeIdx === 0}

@@ -39,7 +39,15 @@ function formatStudentAnswerPreview(key: CaItemKey, ans: unknown): string {
   if (ans === null || ans === undefined) return "কোনো উত্তর জমা হয়নি";
   if (key === "task_1" || key === "task_2" || key === "item_3" || key === "item_4") {
     if (typeof ans === "string") return ans || "লিখিত বিবরণ নেই";
-    const obj = ans as { answerText?: string; checkedPrompts?: boolean[] };
+    const obj = ans as {
+      answerText?: string;
+      checkedPrompts?: boolean[];
+      gameType?: string;
+      summaryText?: string;
+    };
+    if (obj.summaryText) {
+      return obj.gameType ? `${obj.summaryText} [${obj.gameType}]` : obj.summaryText;
+    }
     const checkedCount = Array.isArray(obj.checkedPrompts)
       ? obj.checkedPrompts.filter(Boolean).length
       : 0;
