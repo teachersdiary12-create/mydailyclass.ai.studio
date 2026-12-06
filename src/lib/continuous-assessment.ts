@@ -1213,3 +1213,282 @@ export function validateCaLessonConfig(raw: unknown): CaLessonConfig | null {
   if (!fill || !Array.isArray(fill.wordBank) || !Array.isArray(fill.items)) return null;
   return raw as CaLessonConfig;
 }
+
+export function validateCaLessonConfigDetailed(
+  input: unknown,
+  fallbackMeta?: {
+    className: string;
+    subjectName: string;
+    chapterName: string;
+    lessonTitle?: string;
+  },
+): { ok: true; config: CaLessonConfig } | { ok: false; errors: string[] } {
+  let raw: unknown = input;
+  if (typeof input === "string") {
+    const cleaned = input
+      .trim()
+      .replace(/^\s*```(?:json)?/i, "")
+      .replace(/```\s*$/i, "")
+      .trim();
+    if (!cleaned) {
+      return { ok: false, errors: ["JSON কোড খালি রয়েছে। অনুগ্রহ করে কোড পেস্ট করুন।"] };
+    }
+    try {
+      raw = JSON.parse(cleaned);
+    } catch {
+      return {
+        ok: false,
+        errors: ['JSON ফরম্যাট সঠিক নয় — কমা, কোটেশন (") বা ব্র্যাকেট {} পরীক্ষা করুন।'],
+      };
+    }
+  }
+
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, errors: ["একটি বৈধ JSON অবজেক্ট ({ ... }) প্রয়োজন।"] };
+  }
+
+  const r = raw as Record<string, unknown>;
+  const errors: string[] = [];
+
+  if (r["version"] !== undefined && r["version"] !== 1) {
+    errors.push(`version অবশ্যই 1 হতে হবে (পাওয়া গেছে: ${String(r["version"])})।`);
+  }
+
+  const strVal = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+
+  const parseWritten = (
+    key: "task_1" | "task_2" | "item_3" | "item_4",
+    label: string,
+  ): CaWrittenItemConfig | null => {
+    const w = r[key] as Record<string, unknown> | undefined;
+    if (!w || typeof w !== "object" || Array.isArray(w)) {
+      errors.push(`${label} (${key}) অংশটি পাওয়া যায়নি।`);
+      return null;
+    }
+    const workTitle = strVal(w["workTitle"]);
+    const instruction = strVal(w["instruction"]);
+    if (!workTitle) errors.push(`${label} (${key}): workTitle খালি রাখা যাবে না।`);
+    if (!instruction) errors.push(`${label} (${key}): instruction খালি রাখা যাবে না।`);
+    const promptsRaw = Array.isArray(w["prompts"]) ? w["prompts"] : [];
+    return {
+      workTitle: workTitle || label,
+      bookName: strVal(w["bookName"]) || fallbackMeta?.subjectName || "পাঠ্যপুস্তক",
+      pageNumber: strVal(w["pageNumber"]) || "শিক্ষক কর্তৃক নির্ধারিত পৃষ্ঠা",
+      instruction: instruction || "শিক্ষকের নির্দেশনা অনুযায়ী কাজটি সম্পন্ন করো।",
+      prompts: promptsRaw.map(strVal).filter(Boolean),
+    };
+  };
+
+  const task_1 = parseWritten("task_1", "কাজ–০১");
+  const task_2 = parseWritten("task_2", "কাজ–০২");
+  const item_3 = parseWritten("item_3", "আইটেম–০৩");
+  const item_4 = parseWritten("item_4", "আইটেম–০৪");
+
+  const mcqRaw = Array.isArray(r["mcq"]) ? (r["mcq"] as Record<string, unknown>[]) : null;
+  const mcq: CaMcqQuestion[] = [];
+  if (!mcqRaw || mcqRaw.length === 0) {
+    errors.push("mcq অ্যারেতে কমপক্ষে ৫টি বহুনির্বাচনী প্রশ্ন থাকতে হবে।");
+  } else {
+    if (mcqRaw.length !== 5) {
+      errors.push(`mcq-এ ৫টি প্রশ্ন থাকা আবশ্যক (পাওয়া গেছে ${mcqRaw.length}টি)।`);
+    }
+    mcqRaw.forEach((q, idx) => {
+      const question = strVal(q?.["question"]);
+      const opts = Array.isArray(q?.["options"]) ? q["options"].map(strVal) : [];
+      const correctIndex = q?.["correctIndex"];
+      if (!question) errors.push(`mcq প্রশ্ন ${idx + 1}: question খালি।`);
+      if (opts.length !== 2 || !opts[0] || !opts[1]) {
+        errors.push(`mcq প্রশ্ন ${idx + 1}: options-এ অবশ্যই ২টি বিকল্প থাকতে হবে।`);
+      }
+      if (correctIndex !== 0 && correctIndex !== 1) {
+        errors.push(`mcq প্রশ্ন ${idx + 1}: correctIndex অবশ্যই 0 অথবা 1 হতে হবে।`);
+      }
+      mcq.push({
+        id: strVal(q?.["id"]) || `mcq_${idx + 1}`,
+        question,
+        options: [opts[0] || "", opts[1] || ""],
+        correctIndex: correctIndex === 1 ? 1 : 0,
+      });
+    });
+  }
+
+  const fillRaw = r["fill"] as { wordBank?: unknown; items?: unknown } | undefined;
+  const fillItems: CaFillBlankRow[] = [];
+  let wordBank: string[] = [];
+  if (!fillRaw || typeof fillRaw !== "object") {
+    errors.push("fill অবজেক্টটি (wordBank এবং items) পাওয়া যায়নি।");
+  } else {
+    wordBank = Array.isArray(fillRaw.wordBank) ? fillRaw.wordBank.map(strVal).filter(Boolean) : [];
+    const itemsRaw = Array.isArray(fillRaw.items)
+      ? (fillRaw.items as Record<string, unknown>[])
+      : [];
+    if (wordBank.length === 0) errors.push("fill.wordBank-এ শব্দভাণ্ডার থাকতে হবে।");
+    if (itemsRaw.length !== 5) {
+      errors.push(`fill.items-এ ৫টি শূন্যস্থান থাকা আবশ্যক (পাওয়া গেছে ${itemsRaw.length}টি)।`);
+    }
+    itemsRaw.forEach((row, idx) => {
+      const before = strVal(row?.["before"]);
+      const after = strVal(row?.["after"]);
+      const answer = strVal(row?.["answer"]);
+      if (!answer) errors.push(`শূন্যস্থান ${idx + 1}: answer খালি।`);
+      else if (wordBank.length > 0 && !wordBank.includes(answer)) {
+        errors.push(`শূন্যস্থান ${idx + 1}-এর উত্তর "${answer}" fill.wordBank-এ নেই।`);
+      }
+      fillItems.push({
+        id: strVal(row?.["id"]) || `fb_${idx + 1}`,
+        before,
+        after,
+        answer,
+      });
+    });
+  }
+
+  const tfRaw = Array.isArray(r["true_false"])
+    ? (r["true_false"] as Record<string, unknown>[])
+    : null;
+  const true_false: CaTrueFalseRow[] = [];
+  if (!tfRaw || tfRaw.length !== 5) {
+    errors.push(`true_false অ্যারেতে ৫টি বাক্য থাকা আবশ্যক (পাওয়া গেছে ${tfRaw?.length ?? 0}টি)।`);
+  } else {
+    tfRaw.forEach((row, idx) => {
+      const statement = strVal(row?.["statement"]);
+      const ans = strVal(row?.["answer"]);
+      if (!statement) errors.push(`শুদ্ধ/অশুদ্ধ ${idx + 1}: statement খালি।`);
+      if (ans !== "শুদ্ধ" && ans !== "অশুদ্ধ") {
+        errors.push(`শুদ্ধ/অশুদ্ধ ${idx + 1}: answer অবশ্যই "শুদ্ধ" বা "অশুদ্ধ" হতে হবে।`);
+      }
+      true_false.push({
+        id: strVal(row?.["id"]) || `tf_${idx + 1}`,
+        statement,
+        answer: ans === "অশুদ্ধ" ? "অশুদ্ধ" : "শুদ্ধ",
+      });
+    });
+  }
+
+  const matchRaw = Array.isArray(r["matching"])
+    ? (r["matching"] as Record<string, unknown>[])
+    : null;
+  const matching: CaMatchPair[] = [];
+  if (!matchRaw || matchRaw.length !== 5) {
+    errors.push(`matching অ্যারেতে ৫টি জোড়া থাকা আবশ্যক (পাওয়া গেছে ${matchRaw?.length ?? 0}টি)।`);
+  } else {
+    matchRaw.forEach((pair, idx) => {
+      const leftText = strVal(pair?.["leftText"]);
+      const rightText = strVal(pair?.["rightText"]);
+      if (!leftText || !rightText) {
+        errors.push(`মিলকরণ ${idx + 1}: leftText ও rightText উভয়ই থাকতে হবে।`);
+      }
+      matching.push({
+        id: strVal(pair?.["id"]) || `m_${idx + 1}`,
+        leftText,
+        rightText,
+      });
+    });
+  }
+
+  if (errors.length > 0 || !task_1 || !task_2 || !item_3 || !item_4) {
+    return { ok: false, errors };
+  }
+
+  return {
+    ok: true,
+    config: {
+      version: 1,
+      className: strVal(r["className"]) || fallbackMeta?.className || "",
+      subjectName: strVal(r["subjectName"]) || fallbackMeta?.subjectName || "",
+      chapterName: strVal(r["chapterName"]) || fallbackMeta?.chapterName || "",
+      lessonTitle:
+        strVal(r["lessonTitle"]) ||
+        fallbackMeta?.lessonTitle ||
+        strVal(r["chapterName"]) ||
+        fallbackMeta?.chapterName ||
+        "নির্ধারিত পাঠ",
+      task_1,
+      task_2,
+      item_3,
+      item_4,
+      mcq,
+      fill: { wordBank, items: fillItems },
+      true_false,
+      matching,
+    },
+  };
+}
+
+export const CA_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের ধারাবাহিক মূল্যায়নের জন্য নিচের JSON কাঠামো অনুযায়ী শুধুমাত্র বৈধ JSON কোড তৈরি করবে। অন্য কোনো ব্যাখ্যা বা লেখা দিবে না।
+
+নিয়মাবলি:
+- version: অবশ্যই 1 হবে।
+- task_1 (কাজ-০১), task_2 (কাজ-০২), item_3 (আইটেম-০৩), item_4 (আইটেম-০৪): প্রতিটি অবজেক্টে workTitle, bookName, pageNumber, instruction এবং prompts (২-৩টি ধাপ) থাকবে।
+- mcq: ঠিক ৫টি প্রশ্ন, প্রতিটি প্রশ্নে ২টি করে বিকল্প (options: [ক, খ]) এবং সঠিক উত্তর সূচক (correctIndex: 0 অথবা 1)।
+- fill: wordBank-এ ৫টি শব্দ এবং items-এ ৫টি শূন্যস্থান ({ id, before, after, answer }) যেখানে প্রতিটি answer অবশ্যই wordBank-এ থাকবে।
+- true_false: ঠিক ৫টি বাক্য ({ id, statement, answer }), যেখানে answer হবে "শুদ্ধ" অথবা "অশুদ্ধ"।
+- matching: ঠিক ৫টি জোড়া ({ id, leftText, rightText })।
+
+কাঠামো নমুনা:
+{
+  "version": 1,
+  "className": "প্রথম",
+  "subjectName": "আমার বাংলা বই",
+  "chapterName": "পাঠ ১: আমার পরিচয়",
+  "lessonTitle": "আমার পরিচয়",
+  "task_1": {
+    "workTitle": "পাঠ্যপুস্তক কাজ–০১: আমার পরিচয়",
+    "bookName": "আমার বাংলা বই (প্রথম শ্রেণি)",
+    "pageNumber": "TB-১",
+    "instruction": "নির্ধারিত পাঠ্যবইয়ের পৃষ্ঠা দেখে মূল কাজটি খাতায়/কার্ডে সম্পন্ন করো।",
+    "prompts": ["নিজের নাম ও শ্রেণি বলো ও লেখো।", "অনুশীলনীর কাজ সম্পন্ন করো।"]
+  },
+  "task_2": {
+    "workTitle": "সহায়িকা কাজ–০২: আমার পরিচয়",
+    "bookName": "শিক্ষক সহায়িকা — আমার বাংলা বই",
+    "pageNumber": "TG-২",
+    "instruction": "শিক্ষকের নির্দেশনা অনুযায়ী কাজটি সম্পন্ন করো।",
+    "prompts": ["সহপাঠীর সাথে পরিচিত হও।"]
+  },
+  "item_3": {
+    "workTitle": "শ্রেণিকাজে সক্রিয়তা: আমার পরিচয়",
+    "bookName": "আমার বাংলা বই",
+    "pageNumber": "TB-১",
+    "instruction": "শ্রেণিকক্ষে প্রশ্নোত্তর ও দলীয় কাজে অংশগ্রহণ।",
+    "prompts": ["আলোচনায় মনোযোগ দিয়ে অংশ নিয়েছে।", "প্রশ্নের উত্তর দিয়েছে।"]
+  },
+  "item_4": {
+    "workTitle": "ভাষাদক্ষতা/বোধগম্যতা: আমার পরিচয়",
+    "bookName": "আমার বাংলা বই",
+    "pageNumber": "TB-১",
+    "instruction": "শুদ্ধ উচ্চারণে পড়া ও নিজের ভাষায় বলা।",
+    "prompts": ["স্পষ্টভাবে নিজের পরিচয় বলতে পেরেছে।"]
+  },
+  "mcq": [
+    { "id": "mcq_1", "question": "১. ...", "options": ["বিকল্প ক", "বিকল্প খ"], "correctIndex": 0 },
+    { "id": "mcq_2", "question": "২. ...", "options": ["বিকল্প ক", "বিকল্প খ"], "correctIndex": 1 },
+    { "id": "mcq_3", "question": "৩. ...", "options": ["বিকল্প ক", "বিকল্প খ"], "correctIndex": 0 },
+    { "id": "mcq_4", "question": "৪. ...", "options": ["বিকল্প ক", "বিকল্প খ"], "correctIndex": 1 },
+    { "id": "mcq_5", "question": "৫. ...", "options": ["বিকল্প ক", "বিকল্প খ"], "correctIndex": 0 }
+  ],
+  "fill": {
+    "wordBank": ["শব্দ১", "শব্দ২", "শব্দ৩", "শব্দ৪", "শব্দ৫"],
+    "items": [
+      { "id": "fb_1", "before": "১. ...", "after": "...", "answer": "শব্দ১" },
+      { "id": "fb_2", "before": "২. ...", "after": "...", "answer": "শব্দ২" },
+      { "id": "fb_3", "before": "৩. ...", "after": "...", "answer": "শব্দ৩" },
+      { "id": "fb_4", "before": "৪. ...", "after": "...", "answer": "শব্দ৪" },
+      { "id": "fb_5", "before": "৫. ...", "after": "...", "answer": "শব্দ৫" }
+    ]
+  },
+  "true_false": [
+    { "id": "tf_1", "statement": "১. ...", "answer": "শুদ্ধ" },
+    { "id": "tf_2", "statement": "২. ...", "answer": "অশুদ্ধ" },
+    { "id": "tf_3", "statement": "৩. ...", "answer": "শুদ্ধ" },
+    { "id": "tf_4", "statement": "৪. ...", "answer": "অশুদ্ধ" },
+    { "id": "tf_5", "statement": "৫. ...", "answer": "শুদ্ধ" }
+  ],
+  "matching": [
+    { "id": "m_1", "leftText": "১. ...", "rightText": "..." },
+    { "id": "m_2", "leftText": "২. ...", "rightText": "..." },
+    { "id": "m_3", "leftText": "৩. ...", "rightText": "..." },
+    { "id": "m_4", "leftText": "৪. ...", "rightText": "..." },
+    { "id": "m_5", "leftText": "৫. ...", "rightText": "..." }
+  ]
+}`;

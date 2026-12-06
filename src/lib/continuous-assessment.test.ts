@@ -12,6 +12,7 @@ import {
   scoreCaMatching,
   scoreCaMcq,
   scoreCaTrueFalse,
+  validateCaLessonConfigDetailed,
 } from "./continuous-assessment";
 
 describe("continuous-assessment rubric structures & marks engine", () => {
@@ -184,5 +185,22 @@ describe("continuous-assessment rubric structures & marks engine", () => {
     expect(c2.fill.wordBank).toContain("অগ্নিকাণ্ড");
     expect(c2.true_false).toHaveLength(5);
     expect(c2.matching).toHaveLength(5);
+  });
+
+  it("validates pasted CaLessonConfig JSON strings including markdown fences and catches errors", () => {
+    const sample = buildDefaultCaConfig({
+      className: "প্রথম",
+      subjectName: "আমার বাংলা বই",
+      chapterName: "পাঠ ১: আমার পরিচয়",
+    });
+    const fenced = "```json\n" + JSON.stringify(sample, null, 2) + "\n```";
+    const okRes = validateCaLessonConfigDetailed(fenced);
+    expect(okRes.ok).toBe(true);
+
+    const badRes = validateCaLessonConfigDetailed('{"version": 1, "mcq": []}');
+    expect(badRes.ok).toBe(false);
+    if (!badRes.ok) {
+      expect(badRes.errors.length).toBeGreaterThan(3);
+    }
   });
 });
