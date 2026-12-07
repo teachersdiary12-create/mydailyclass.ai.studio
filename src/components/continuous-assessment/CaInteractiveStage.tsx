@@ -370,9 +370,9 @@ export function CaInteractiveStage({
                       setPickedTileIndices([]);
                       setHintMsg(null);
                     }}
-                    className={`h-7 min-w-[28px] rounded-lg border px-2 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold transition tabular-nums ${
+                    className={`h-7 min-w-[28px] rounded-lg border-2 px-2 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold transition tabular-nums ${
                       idx === safeStep
-                        ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                        ? "border-slate-800 bg-[#FEF3C7] text-[#0F172A] ring-2 ring-amber-400/50"
                         : isDone
                           ? "border-[#15803D] bg-[#22C55E] text-white"
                           : "border-slate-300 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100"

@@ -2,23 +2,35 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { CURRICULUM } from "@/lib/curriculum";
 import { UserBar } from "@/components/UserBar";
 import { toBn } from "@/lib/assessment-data";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { loadPeriods, type Period } from "@/lib/periods";
 import { fetchChapterSlides, type LessonSlideRecord } from "@/lib/slides-db";
 import { useAuth, isStaff } from "@/lib/auth";
 import { resolveCaRubricScheme } from "@/lib/continuous-assessment";
+import {
+  filterPeriodsForUnit,
+  getSubjectChapterUnits,
+  resolveChapterUnit,
+} from "@/lib/chapter-units";
 
-type Search = { c?: number | undefined; s?: number | undefined; k?: number | undefined };
+type Search = {
+  c?: number | undefined;
+  s?: number | undefined;
+  k?: number | undefined;
+  u?: number | undefined;
+};
 
 export const Route = createFileRoute("/")({
   validateSearch: (s: Record<string, unknown>): Search => {
     const c = Number(s["c"]),
       sub = Number(s["s"]),
-      k = Number(s["k"]);
+      k = Number(s["k"]),
+      u = Number(s["u"]);
     return {
-      ...(Number.isInteger(c) ? { c } : {}),
-      ...(Number.isInteger(sub) ? { s: sub } : {}),
-      ...(Number.isInteger(k) ? { k } : {}),
+      ...(Number.isInteger(c) && c >= 0 ? { c } : {}),
+      ...(Number.isInteger(sub) && sub >= 0 ? { s: sub } : {}),
+      ...(Number.isInteger(k) && k >= 0 ? { k } : {}),
+      ...(Number.isInteger(u) && u >= 0 ? { u } : {}),
     };
   },
   head: () => ({
@@ -50,11 +62,24 @@ const CARD_COLORS = [
 const EMOJI = ["🌱", "🌿", "🌳", "🍎", "⭐"];
 
 function Browse() {
-  const { c, s, k: chIdx } = Route.useSearch();
+  const { c, s, k: chIdx, u } = Route.useSearch();
   const { roles } = useAuth();
   const cls = c !== undefined ? CURRICULUM[c] : undefined;
   const subj = cls && s !== undefined ? cls.subjects[s] : undefined;
   const chapter = subj && chIdx !== undefined ? subj.chapters[chIdx] : undefined;
+
+  const subjectUnits = useMemo(
+    () => (c !== undefined && s !== undefined ? getSubjectChapterUnits(c, s) : []),
+    [c, s],
+  );
+  const activeUnit = useMemo(
+    () =>
+      c !== undefined && s !== undefined && chIdx !== undefined
+        ? resolveChapterUnit(c, s, chIdx, u)
+        : undefined,
+    [c, s, chIdx, u],
+  );
+
   const [periods, setPeriods] = useState<Period[] | null>(null);
   const [slidesMap, setSlidesMap] = useState<Record<number, LessonSlideRecord>>({});
   useEffect(() => {
@@ -65,6 +90,12 @@ function Browse() {
     loadPeriods(key).then(setPeriods);
     fetchChapterSlides(key).then(setSlidesMap);
   }, [c, s, chIdx, chapter]);
+
+  const visiblePeriods = useMemo(() => {
+    if (!periods) return null;
+    if (!activeUnit) return periods.map((period, originalIndex) => ({ period, originalIndex }));
+    return filterPeriodsForUnit(periods, activeUnit);
+  }, [periods, activeUnit]);
 
   return (
     <main className="mx-auto max-w-5xl space-y-6 px-4 py-6 sm:py-10">
@@ -97,11 +128,11 @@ function Browse() {
               </Link>
             </>
           ))}
-        {chapter !== undefined && (
+        {chapter !== undefined && activeUnit && (
           <>
             ›
             <span className="rounded-full bg-primary px-3 py-1 text-primary-foreground shadow-pop">
-              {chapter}
+              {activeUnit.title}
             </span>
           </>
         )}
@@ -130,16 +161,19 @@ function Browse() {
         <>
           <h1 className="text-3xl font-extrabold">{cls.name} শ্রেণি — বিষয়</h1>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cls.subjects.map((sb, j) => (
-              <Link key={sb.name} to="/" search={{ c, s: j }} className="tile space-y-1 p-5">
-                <span className="block font-display text-xl font-bold leading-tight">
-                  {sb.name}
-                </span>
-                <span className="block text-sm text-muted-foreground">
-                  {toBn(sb.chapters.length)} টি অধ্যায়
-                </span>
-              </Link>
-            ))}
+            {cls.subjects.map((sb, j) => {
+              const unitCount = getSubjectChapterUnits(c!, j).length;
+              return (
+                <Link key={sb.name} to="/" search={{ c, s: j }} className="tile space-y-1 p-5">
+                  <span className="block font-display text-xl font-bold leading-tight">
+                    {sb.name}
+                  </span>
+                  <span className="block text-sm text-muted-foreground">
+                    {toBn(unitCount)} টি অধ্যায়
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </>
       )}
@@ -148,15 +182,20 @@ function Browse() {
         <>
           <h1 className="text-3xl font-extrabold">{subj.name} — অধ্যায়</h1>
           <div className="grid gap-3 sm:grid-cols-2">
-            {subj.chapters.map((ch, k) => (
+            {subjectUnits.map((unit, idx) => (
               <Link
-                key={k}
+                key={`${unit.k}-${unit.u ?? "all"}`}
                 to="/"
-                search={{ c, s, k }}
+                search={{
+                  c,
+                  s,
+                  k: unit.k,
+                  ...(unit.u !== undefined ? { u: unit.u } : {}),
+                }}
                 className="tile flex items-center justify-between gap-3 p-4"
-                style={{ borderColor: CARD_COLORS[k % CARD_COLORS.length] }}
+                style={{ borderColor: CARD_COLORS[idx % CARD_COLORS.length] }}
               >
-                <span className="font-semibold">{ch}</span>
+                <span className="font-semibold">{unit.title}</span>
                 <span className="shrink-0 text-sm font-semibold text-primary">
                   📚 পিরিয়ড ও পাঠ ▶
                 </span>
@@ -166,22 +205,22 @@ function Browse() {
         </>
       )}
 
-      {chapter !== undefined && (
+      {chapter !== undefined && activeUnit && (
         <>
-          <h1 className="text-3xl font-extrabold">{chapter} — পিরিয়ড</h1>
-          {periods === null ? (
+          <h1 className="text-3xl font-extrabold">{activeUnit.title} — পিরিয়ড</h1>
+          {visiblePeriods === null ? (
             <p className="text-muted-foreground">লোড হচ্ছে…</p>
-          ) : periods.length === 0 ? (
+          ) : visiblePeriods.length === 0 ? (
             <p className="text-muted-foreground">এই অধ্যায়ের পিরিয়ড এখনো যুক্ত হয়নি।</p>
           ) : (
             <ol className="grid gap-4 sm:grid-cols-2">
-              {periods.map((p, i) => {
-                const col = CARD_COLORS[i % CARD_COLORS.length];
-                const slideRec = slidesMap[i];
+              {visiblePeriods.map(({ period: p, originalIndex }, idx) => {
+                const col = CARD_COLORS[idx % CARD_COLORS.length];
+                const slideRec = slidesMap[originalIndex];
                 const canViewSlide = slideRec && (slideRec.published || isStaff(roles));
                 return (
                   <li
-                    key={i}
+                    key={originalIndex}
                     className="tile animate-pop flex flex-col justify-between gap-3 p-4"
                     style={{
                       borderColor: col,
@@ -213,7 +252,13 @@ function Browse() {
                         {canViewSlide && (
                           <Link
                             to="/slides"
-                            search={{ c, s, k: chIdx, p: i }}
+                            search={{
+                              c,
+                              s,
+                              k: chIdx,
+                              ...(activeUnit.u !== undefined ? { u: activeUnit.u } : {}),
+                              p: originalIndex,
+                            }}
                             className="rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground shadow-pop"
                           >
                             🎞️ পাঠ উপস্থাপন (
@@ -224,7 +269,13 @@ function Browse() {
                         {isStaff(roles) && (
                           <Link
                             to="/admin/slides"
-                            search={{ c, s, k: chIdx, p: i }}
+                            search={{
+                              c,
+                              s,
+                              k: chIdx,
+                              ...(activeUnit.u !== undefined ? { u: activeUnit.u } : {}),
+                              p: originalIndex,
+                            }}
                             className="rounded-full bg-card px-3 py-1 text-xs font-bold text-foreground shadow-pop"
                           >
                             {slideRec ? "✏️ স্লাইড সম্পাদনা" : "➕ স্লাইড যুক্ত করুন"}
@@ -248,7 +299,12 @@ function Browse() {
               <div className="mx-auto max-w-md">
                 <Link
                   to="/continuous-assessment"
-                  search={{ c, s, k: chIdx }}
+                  search={{
+                    c,
+                    s,
+                    k: chIdx,
+                    ...(activeUnit.u !== undefined ? { u: activeUnit.u } : {}),
+                  }}
                   className="tile flex items-center justify-between gap-3 border-primary/60 bg-card p-4"
                 >
                   <span className="font-semibold text-left">

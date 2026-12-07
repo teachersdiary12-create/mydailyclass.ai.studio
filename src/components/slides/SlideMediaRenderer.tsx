@@ -75,7 +75,7 @@ export function SlideVideoEmbed({ video }: { video: SlideMediaVideo }) {
   return (
     <div className="mx-auto w-full max-w-lg space-y-1">
       <div
-        className={`overflow-hidden rounded-2xl border-2 border-slate-200 bg-black shadow-sm ${ratioClass}`}
+        className={`overflow-hidden rounded-2xl border-2 border-slate-300 bg-white shadow-sm ${ratioClass}`}
       >
         <iframe
           src={safeEmbedUrl}

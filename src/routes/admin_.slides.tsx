@@ -23,6 +23,15 @@ import { supabase } from "@/integrations/supabase/client";
 import { toBn } from "@/lib/assessment-data";
 import { isStaff, useAuth } from "@/lib/auth";
 import { CURRICULUM } from "@/lib/curriculum";
+import {
+  CLASS1_ENGLISH_UNIT2_SUBUNITS,
+  encodeChapterUnitValue,
+  filterPeriodsForUnit,
+  getSubjectChapterUnits,
+  isClass1EnglishUnit2,
+  parseChapterUnitValue,
+  resolveChapterUnit,
+} from "@/lib/chapter-units";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
   createSampleDeck,
@@ -61,6 +70,7 @@ type Search = {
   c?: number | undefined;
   s?: number | undefined;
   k?: number | undefined;
+  u?: number | undefined;
   p?: number | undefined;
 };
 
@@ -76,12 +86,14 @@ export const Route = createFileRoute("/admin_/slides")({
     const c = Number(s["c"]);
     const sub = Number(s["s"]);
     const k = Number(s["k"]);
+    const u = Number(s["u"]);
     const p = Number(s["p"]);
     return {
-      ...(Number.isInteger(c) ? { c } : {}),
-      ...(Number.isInteger(sub) ? { s: sub } : {}),
-      ...(Number.isInteger(k) ? { k } : {}),
-      ...(Number.isInteger(p) ? { p } : {}),
+      ...(Number.isInteger(c) && c >= 0 ? { c } : {}),
+      ...(Number.isInteger(sub) && sub >= 0 ? { s: sub } : {}),
+      ...(Number.isInteger(k) && k >= 0 ? { k } : {}),
+      ...(Number.isInteger(u) && u >= 0 ? { u } : {}),
+      ...(Number.isInteger(p) && p >= 0 ? { p } : {}),
     };
   },
   head: () => ({
@@ -113,6 +125,7 @@ function SlidesAdminPage() {
   const [c, setC] = useState(search.c ?? 0);
   const [s, setS] = useState(search.s ?? 0);
   const [k, setK] = useState(search.k ?? 0);
+  const [u, setU] = useState<number | undefined>(search.u);
   const [pIdx, setPIdx] = useState(search.p ?? 0);
 
   const [periods, setPeriods] = useState<Period[]>([]);
@@ -136,20 +149,22 @@ function SlidesAdminPage() {
   const [teacherFullName, setTeacherFullName] = useState<string>("");
   const [historyList, setHistoryList] = useState<VersionSnapshot[]>([]);
 
-  const chapterKey = `${c}/${s}/${k}`;
+  const activeUnit = resolveChapterUnit(c, s, k, u);
+  const subjectUnits = useMemo(() => getSubjectChapterUnits(c, s), [c, s]);
+  const chapterKey = `${activeUnit.c}/${activeUnit.s}/${activeUnit.k}`;
   const historyStorageKey = `slides_history_${chapterKey}_${pIdx}`;
 
   useEffect(() => {
     if (search.c !== undefined) setC(search.c);
     if (search.s !== undefined) setS(search.s);
     if (search.k !== undefined) setK(search.k);
+    if (search.u !== undefined) setU(search.u);
     if (search.p !== undefined) setPIdx(search.p);
-  }, [search.c, search.s, search.k, search.p]);
+  }, [search.c, search.s, search.k, search.u, search.p]);
 
   useEffect(() => {
     loadPeriods(chapterKey).then((list) => {
       setPeriods(list);
-      setPIdx((prev) => (list.length > 0 && prev >= list.length ? 0 : prev));
     });
   }, [chapterKey]);
 
@@ -208,9 +223,9 @@ function SlidesAdminPage() {
     if (isStaff(roles)) loadRows();
   }, [roles, loadRows]);
 
-  const cls = CURRICULUM[c];
-  const subj = cls?.subjects[s];
-  const chapterName = subj?.chapters[k] ?? "";
+  const cls = CURRICULUM[activeUnit.c];
+  const subj = cls?.subjects[activeUnit.s];
+  const chapterName = activeUnit.title;
 
   const displayPeriods: Period[] = useMemo(() => {
     if (periods.length > 0) return periods;
@@ -222,7 +237,18 @@ function SlidesAdminPage() {
     }));
   }, [periods, chapterName]);
 
-  const currentPeriod = displayPeriods[pIdx] ?? displayPeriods[0];
+  const unitIndexedPeriods = useMemo(
+    () => filterPeriodsForUnit(displayPeriods, activeUnit),
+    [displayPeriods, activeUnit],
+  );
+
+  useEffect(() => {
+    if (unitIndexedPeriods.length === 0) return;
+    const valid = unitIndexedPeriods.some((x) => x.originalIndex === pIdx);
+    if (!valid) setPIdx(unitIndexedPeriods[0]!.originalIndex);
+  }, [unitIndexedPeriods, pIdx]);
+
+  const currentPeriod = displayPeriods[pIdx] ?? unitIndexedPeriods[0]?.period ?? displayPeriods[0];
 
   const existingRow = useMemo(
     () => rows.find((r) => r.chapter_key === chapterKey && r.period_index === pIdx),
@@ -564,7 +590,13 @@ function SlidesAdminPage() {
         </div>
         <Link
           to="/slides"
-          search={{ c, s, k, p: pIdx }}
+          search={{
+            c: activeUnit.c,
+            s: activeUnit.s,
+            k: activeUnit.k,
+            ...(activeUnit.u !== undefined ? { u: activeUnit.u } : {}),
+            p: pIdx,
+          }}
           className="rounded-full bg-secondary px-4 py-1.5 text-sm font-bold text-secondary-foreground shadow-pop"
         >
           🎞️ প্লেয়ার পাতা দেখুন
@@ -584,6 +616,7 @@ function SlidesAdminPage() {
                 setC(+e.target.value);
                 setS(0);
                 setK(0);
+                setU(undefined);
                 setPIdx(0);
               }}
             >
@@ -602,6 +635,7 @@ function SlidesAdminPage() {
               onChange={(e) => {
                 setS(+e.target.value);
                 setK(0);
+                setU(undefined);
                 setPIdx(0);
               }}
             >
@@ -613,31 +647,36 @@ function SlidesAdminPage() {
             </select>
           </label>
           <label className="space-y-1 text-sm font-semibold">
-            <span>অধ্যায়</span>
+            <span>অধ্যায় / ইউনিট</span>
             <select
               className={sel}
-              value={k}
+              value={encodeChapterUnitValue(activeUnit.k, activeUnit.u)}
               onChange={(e) => {
-                setK(+e.target.value);
+                const parsed = parseChapterUnitValue(e.target.value);
+                setK(parsed.k);
+                setU(parsed.u);
                 setPIdx(0);
               }}
             >
-              {subj?.chapters.map((x, i) => (
-                <option key={i} value={i}>
-                  {x}
-                </option>
-              ))}
+              {subjectUnits.map((un) => {
+                const val = encodeChapterUnitValue(un.k, un.u);
+                return (
+                  <option key={val} value={val}>
+                    {un.title}
+                  </option>
+                );
+              })}
             </select>
           </label>
           <label className="space-y-1 text-sm font-semibold">
             <span>বিদ্যমান পিরিয়ড</span>
             <select className={sel} value={pIdx} onChange={(e) => setPIdx(+e.target.value)}>
-              {displayPeriods.map((pr, idx) => {
+              {unitIndexedPeriods.map(({ period: pr, originalIndex }) => {
                 const saved = rows.some(
-                  (r) => r.chapter_key === chapterKey && r.period_index === idx,
+                  (r) => r.chapter_key === chapterKey && r.period_index === originalIndex,
                 );
                 return (
-                  <option key={idx} value={idx}>
+                  <option key={originalIndex} value={originalIndex}>
                     {pr.label} — {pr.title.slice(0, 32)} {saved ? "✓" : ""}
                   </option>
                 );
@@ -2196,6 +2235,19 @@ function SlidesAdminPage() {
           {rows.map((r) => {
             const L = chapterLabel(r.chapter_key);
             const [rc, rs, rk] = r.chapter_key.split("/").map(Number);
+            const rowU =
+              rc !== undefined &&
+              rs !== undefined &&
+              rk !== undefined &&
+              isClass1EnglishUnit2(rc, rs, rk)
+                ? (() => {
+                    const idx = CLASS1_ENGLISH_UNIT2_SUBUNITS.findIndex(
+                      (su) =>
+                        r.period_index >= su.periodRange[0] && r.period_index <= su.periodRange[1],
+                    );
+                    return idx >= 0 ? idx : 0;
+                  })()
+                : undefined;
             const slideCount = r.deck?.slides.length;
             const isConfirming = confirmDeleteId === r.id;
             return (
@@ -2212,7 +2264,13 @@ function SlidesAdminPage() {
                 </div>
                 <Link
                   to="/slides"
-                  search={{ c: rc, s: rs, k: rk, p: r.period_index }}
+                  search={{
+                    c: rc,
+                    s: rs,
+                    k: rk,
+                    ...(rowU !== undefined ? { u: rowU } : {}),
+                    p: r.period_index,
+                  }}
                   className="rounded-full bg-muted px-3 py-1 text-xs font-bold"
                 >
                   দেখুন
@@ -2223,6 +2281,7 @@ function SlidesAdminPage() {
                     if (rc !== undefined) setC(rc);
                     if (rs !== undefined) setS(rs);
                     if (rk !== undefined) setK(rk);
+                    setU(rowU);
                     setPIdx(r.period_index);
                     loadExistingIntoEditor(r);
                     window.scrollTo({ top: 0, behavior: "smooth" });

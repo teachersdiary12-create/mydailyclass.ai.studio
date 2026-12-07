@@ -3,6 +3,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth, isStaff } from "@/lib/auth";
 import { CURRICULUM } from "@/lib/curriculum";
+import { toBn } from "@/lib/assessment-data";
+import {
+  encodeChapterUnitValue,
+  filterPeriodsForUnit,
+  getSubjectChapterUnits,
+  isClass1EnglishUnit2,
+  parseChapterUnitValue,
+  resolveChapterUnit,
+  summarizeUnitPages,
+} from "@/lib/chapter-units";
 import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
@@ -18,18 +28,37 @@ import { saveCaConfig } from "@/lib/continuous-assessment-db";
 import { validateTool } from "@/lib/tool-schema";
 import { chapterLabel } from "./tool.$code";
 
+type ToolsSearch = {
+  c?: number | undefined;
+  s?: number | undefined;
+  k?: number | undefined;
+  u?: number | undefined;
+};
+
 export const Route = createFileRoute("/admin_/tools")({
+  validateSearch: (raw: Record<string, unknown>): ToolsSearch => {
+    const c = Number(raw["c"]);
+    const s = Number(raw["s"]);
+    const k = Number(raw["k"]);
+    const u = Number(raw["u"]);
+    return {
+      ...(Number.isInteger(c) && c >= 0 ? { c } : {}),
+      ...(Number.isInteger(s) && s >= 0 ? { s } : {}),
+      ...(Number.isInteger(k) && k >= 0 ? { k } : {}),
+      ...(Number.isInteger(u) && u >= 0 ? { u } : {}),
+    };
+  },
   head: () => ({
     meta: [
       { title: "মূল্যায়ন টুলস যুক্ত করুন — এডমিন" },
       {
         name: "description",
-        content: "শ্রেণি, বিষয়, অধ্যায় ও পিরিয়ড বেছে ধারাবাহিক মূল্যায়ন JSON কোড যুক্ত করুন।",
+        content: "শ্রেণি, বিষয় ও অধ্যায়/ইউনিট বেছে ধারাবাহিক মূল্যায়ন JSON কোড যুক্ত করুন।",
       },
       { property: "og:title", content: "মূল্যায়ন টুলস যুক্ত করুন" },
       {
         property: "og:description",
-        content: "শ্রেণি, বিষয়, অধ্যায় ও পিরিয়ড বেছে ধারাবাহিক মূল্যায়ন JSON কোড যুক্ত করুন।",
+        content: "শ্রেণি, বিষয় ও অধ্যায়/ইউনিট বেছে ধারাবাহিক মূল্যায়ন JSON কোড যুক্ত করুন।",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -51,23 +80,45 @@ function parseCaKey(chapterKey: string): { c: number; s: number; k: number; p: n
 
 function caRowLabel(chapterKey: string) {
   const parsed = parseCaKey(chapterKey);
-  if (!parsed) return { c: 0, s: 0, k: 0, p: 0, cls: "", subject: "", chapter: chapterKey };
+  if (!parsed) {
+    return {
+      c: 0,
+      s: 0,
+      k: 0,
+      p: 0,
+      u: undefined as number | undefined,
+      cls: "",
+      subject: "",
+      chapter: chapterKey,
+      isLegacyPeriod: false,
+    };
+  }
   const cls = CURRICULUM[parsed.c];
   const sb = cls?.subjects[parsed.s];
+  const splitUnit = isClass1EnglishUnit2(parsed.c, parsed.s, parsed.k);
+  const resolved = resolveChapterUnit(
+    parsed.c,
+    parsed.s,
+    parsed.k,
+    splitUnit ? parsed.p : undefined,
+  );
   return {
     ...parsed,
+    u: resolved.u,
     cls: cls?.name ?? "",
     subject: sb?.name ?? "",
-    chapter: sb?.chapters[parsed.k] ?? "",
+    chapter: resolved.title,
+    isLegacyPeriod: !splitUnit && parsed.p > 0,
   };
 }
 
 function ToolsAdmin() {
+  const search = Route.useSearch();
   const { user, roles, loading, signOut } = useAuth();
-  const [c, setC] = useState(0);
-  const [s, setS] = useState(0);
-  const [k, setK] = useState(0);
-  const [p, setP] = useState(0);
+  const [c, setC] = useState(search.c ?? 0);
+  const [s, setS] = useState(search.s ?? 0);
+  const [k, setK] = useState(search.k ?? 0);
+  const [u, setU] = useState<number | undefined>(search.u);
   const [periods, setPeriods] = useState<Period[]>([]);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; lines: string[] } | null>(null);
@@ -76,19 +127,22 @@ function ToolsAdmin() {
   const [busy, setBusy] = useState(false);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
 
-  const caKey = `ca:${c}/${s}/${k}/${p}`;
+  const unit = resolveChapterUnit(c, s, k, u);
+  const subjectUnits = useMemo(() => getSubjectChapterUnits(c, s), [c, s]);
+  const caKey = `ca:${unit.c}/${unit.s}/${unit.k}/${unit.caSlot}`;
 
   useEffect(() => {
     let cancelled = false;
-    loadPeriods(`${c}/${s}/${k}`).then((list) => {
-      if (cancelled) return;
-      setPeriods(list);
-      setP((prev) => (list.length > 0 ? Math.min(prev, list.length - 1) : 0));
+    loadPeriods(`${unit.c}/${unit.s}/${unit.k}`).then((list) => {
+      if (!cancelled) setPeriods(list);
     });
     return () => {
       cancelled = true;
     };
-  }, [c, s, k]);
+  }, [unit.c, unit.s, unit.k]);
+
+  const unitPeriods = useMemo(() => filterPeriodsForUnit(periods, unit), [periods, unit]);
+  const { tbSummary, tgSummary } = useMemo(() => summarizeUnitPages(unitPeriods), [unitPeriods]);
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -106,10 +160,8 @@ function ToolsAdmin() {
     if (isStaff(roles)) load();
   }, [roles, load]);
 
-  const cls = CURRICULUM[c];
-  const subj = cls?.subjects[s];
-  const chapterName = subj?.chapters[k] ?? "";
-  const activePeriod = periods[p];
+  const cls = CURRICULUM[unit.c];
+  const subj = cls?.subjects[unit.s];
   const rubric = useMemo(
     () => resolveCaRubricScheme(cls?.name ?? "", subj?.name ?? ""),
     [cls?.name, subj?.name],
@@ -155,22 +207,22 @@ function ToolsAdmin() {
     const detailed = validateCaLessonConfigDetailed(text, {
       className: cls?.name ?? "",
       subjectName: subj?.name ?? "",
-      chapterName,
-      lessonTitle: activePeriod?.title || chapterName,
+      chapterName: unit.title,
+      lessonTitle: unit.title,
     });
     if (detailed.ok) {
       return { ok: true, config: detailed.config };
     }
 
-    // Check if user pasted legacy Tool schema JSON ("items": [...]); auto-convert cleanly if valid
     const legacy = validateTool(text);
     if (legacy.ok) {
       const base = buildDefaultCaConfig({
         className: cls?.name ?? "",
         subjectName: subj?.name ?? "",
-        chapterName,
-        period: activePeriod,
-        chapterKey: `${c}/${s}/${k}`,
+        chapterName: unit.title,
+        tbPage: tbSummary || undefined,
+        tgPage: tgSummary || undefined,
+        chapterKey: `${unit.c}/${unit.s}/${unit.k}`,
       });
       const converted = convertLegacyToolToCaConfig(legacy.tool, base);
       return { ok: true, config: converted, convertedFromLegacy: true };
@@ -204,15 +256,16 @@ function ToolsAdmin() {
     const sample = buildDefaultCaConfig({
       className: cls?.name ?? "",
       subjectName: subj?.name ?? "",
-      chapterName,
-      period: activePeriod,
-      chapterKey: `${c}/${s}/${k}`,
+      chapterName: unit.title,
+      tbPage: tbSummary || undefined,
+      tgPage: tgSummary || undefined,
+      chapterKey: `${unit.c}/${unit.s}/${unit.k}`,
     });
     setText(JSON.stringify(sample, null, 2));
     setMsg({
       ok: true,
       lines: [
-        `${cls?.name} শ্রেণির "${chapterName}"-এর জন্য নমুনা JSON লোড করা হয়েছে। প্রয়োজনীয় পরিবর্তন করে "Save & Publish" চাপুন।`,
+        `${cls?.name} শ্রেণির "${unit.title}"-এর জন্য নমুনা JSON লোড করা হয়েছে। প্রয়োজনীয় পরিবর্তন করে "Save & Publish" চাপুন।`,
       ],
     });
   };
@@ -222,10 +275,10 @@ function ToolsAdmin() {
     if (!res.ok) return;
     setBusy(true);
     const saved = await saveCaConfig({
-      c,
-      s,
-      k,
-      p,
+      c: unit.c,
+      s: unit.s,
+      k: unit.k,
+      p: unit.caSlot,
       config: res.config,
       userId: user?.id ?? null,
     });
@@ -235,7 +288,7 @@ function ToolsAdmin() {
         ? {
             ok: true,
             lines: [
-              `সেভ ও প্রকাশ হয়েছে! 🎉 এখন অধ্যায়/মূল্যায়ন পাতায় নতুন ১৬ স্লাইডের ধারাবাহিক মূল্যায়ন কার্যকর হয়েছে।`,
+              `সেভ ও প্রকাশ হয়েছে! 🎉 এখন "${unit.title}"-এর সকল পিরিয়ডের শেষে এই ১৬ স্লাইডের ধারাবাহিক মূল্যায়ন কার্যকর হয়েছে।`,
             ],
           }
         : { ok: false, lines: [`সেভ হয়নি: ${saved.error || "অজানা ত্রুটি"}`] },
@@ -246,10 +299,11 @@ function ToolsAdmin() {
   const editCaRow = async (r: Row) => {
     const parsed = parseCaKey(r.chapter_key);
     if (!parsed) return;
+    const isSplit = isClass1EnglishUnit2(parsed.c, parsed.s, parsed.k);
     setC(parsed.c);
     setS(parsed.s);
     setK(parsed.k);
-    setP(parsed.p);
+    setU(isSplit ? parsed.p : undefined);
     const { data } = await supabase
       .from("chapter_tools")
       .select("data")
@@ -283,7 +337,12 @@ function ToolsAdmin() {
         </div>
         <Link
           to="/continuous-assessment"
-          search={{ c, s, k, p }}
+          search={{
+            c: unit.c,
+            s: unit.s,
+            k: unit.k,
+            ...(unit.u !== undefined ? { u: unit.u } : {}),
+          }}
           className="rounded-xl bg-secondary px-4 py-2 text-xs font-extrabold text-secondary-foreground shadow-pop sm:text-sm"
         >
           📋 মূল্যায়ন প্রিভিউ দেখুন ▶
@@ -291,22 +350,23 @@ function ToolsAdmin() {
       </div>
 
       <section className="card-play space-y-4 p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* 3 Clean Selectors: Class -> Subject -> Chapter / Unit */}
+        <div className="grid gap-3 sm:grid-cols-3">
           <label className="space-y-1 text-xs font-bold text-muted-foreground">
             <span>শ্রেণি</span>
             <select
               className={sel}
-              value={c}
+              value={unit.c}
               onChange={(e) => {
                 setC(+e.target.value);
                 setS(0);
                 setK(0);
-                setP(0);
+                setU(undefined);
               }}
             >
               {CURRICULUM.map((x, i) => (
                 <option key={i} value={i}>
-                  {x.name}
+                  {x.name} শ্রেণি
                 </option>
               ))}
             </select>
@@ -315,11 +375,11 @@ function ToolsAdmin() {
             <span>বিষয়</span>
             <select
               className={sel}
-              value={s}
+              value={unit.s}
               onChange={(e) => {
                 setS(+e.target.value);
                 setK(0);
-                setP(0);
+                setU(undefined);
               }}
             >
               {cls?.subjects.map((x, i) => (
@@ -330,34 +390,24 @@ function ToolsAdmin() {
             </select>
           </label>
           <label className="space-y-1 text-xs font-bold text-muted-foreground">
-            <span>অধ্যায়</span>
+            <span>অধ্যায় / ইউনিট (সকল পিরিয়ড শেষে)</span>
             <select
               className={sel}
-              value={k}
+              value={encodeChapterUnitValue(unit.k, unit.u)}
               onChange={(e) => {
-                setK(+e.target.value);
-                setP(0);
+                const parsed = parseChapterUnitValue(e.target.value);
+                setK(parsed.k);
+                setU(parsed.u);
               }}
             >
-              {subj?.chapters.map((x, i) => (
-                <option key={i} value={i}>
-                  {x}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="space-y-1 text-xs font-bold text-muted-foreground">
-            <span>পাঠ / পিরিয়ড</span>
-            <select className={sel} value={p} onChange={(e) => setP(+e.target.value)}>
-              {periods.length === 0 ? (
-                <option value={0}>সাধারণ মূল্যায়ন (পিরিয়ড ১)</option>
-              ) : (
-                periods.map((pd, i) => (
-                  <option key={i} value={i}>
-                    {pd.label} — {pd.title}
+              {subjectUnits.map((un) => {
+                const val = encodeChapterUnitValue(un.k, un.u);
+                return (
+                  <option key={val} value={val}>
+                    {un.title}
                   </option>
-                ))
-              )}
+                );
+              })}
             </select>
           </label>
         </div>
@@ -366,12 +416,18 @@ function ToolsAdmin() {
           <span>
             {rubric.label} · {rubric.description}
           </span>
-          {activePeriod?.tb && <span>📘 {activePeriod.tb}</span>}
+          <div className="flex flex-wrap items-center gap-2">
+            {unitPeriods.length > 0 && (
+              <span>📚 মোট সেশন/পিরিয়ড: {toBn(unitPeriods.length)}টি (শেষে মূল্যায়ন)</span>
+            )}
+            {tbSummary && <span>📘 {tbSummary}</span>}
+          </div>
         </div>
 
         {caRows.some((r) => r.chapter_key === caKey) && (
           <p className="text-sm font-semibold text-destructive">
-            এই পাঠের জন্য আগে থেকেই ধারাবাহিক মূল্যায়ন সংরক্ষিত আছে — সেভ করলে নতুনটি দিয়ে বদলে যাবে।
+            এই অধ্যায়/ইউনিটের জন্য আগে থেকেই ধারাবাহিক মূল্যায়ন সংরক্ষিত আছে — সেভ করলে নতুনটি দিয়ে বদলে
+            যাবে।
           </p>
         )}
 
@@ -455,7 +511,11 @@ function ToolsAdmin() {
               <div className="flex-1">
                 <p className="font-bold">
                   {L.chapter}{" "}
-                  <span className="text-xs font-semibold text-primary">(পিরিয়ড {L.p + 1})</span>
+                  <span className="text-xs font-semibold text-primary">
+                    {L.isLegacyPeriod
+                      ? `(পিরিয়ড ${toBn(L.p + 1)})`
+                      : "(সকল পিরিয়ড শেষে অধ্যায়ভিত্তিক)"}
+                  </span>
                 </p>
                 <p className="text-sm text-muted-foreground">
                   {L.cls} · {L.subject}
@@ -463,7 +523,12 @@ function ToolsAdmin() {
               </div>
               <Link
                 to="/continuous-assessment"
-                search={{ c: L.c, s: L.s, k: L.k, p: L.p }}
+                search={{
+                  c: L.c,
+                  s: L.s,
+                  k: L.k,
+                  ...(L.u !== undefined ? { u: L.u } : {}),
+                }}
                 className="rounded-full bg-muted px-3 py-1 text-sm font-semibold"
               >
                 দেখুন
@@ -520,7 +585,7 @@ function ToolsAdmin() {
                       setC(a!);
                       setS(b!);
                       setK(d!);
-                      setP(0);
+                      setU(undefined);
                       const { data } = await supabase
                         .from("chapter_tools")
                         .select("data")

@@ -8,6 +8,14 @@ import { CaTeacherEditor } from "@/components/continuous-assessment/CaTeacherEdi
 import { useAuth, isStaff } from "@/lib/auth";
 import { toBn } from "@/lib/assessment-data";
 import {
+  encodeChapterUnitValue,
+  filterPeriodsForUnit,
+  getSubjectChapterUnits,
+  parseChapterUnitValue,
+  resolveChapterUnit,
+  summarizeUnitPages,
+} from "@/lib/chapter-units";
+import {
   buildCaSlideSequence,
   buildDefaultCaConfig,
   computeCaSummary,
@@ -33,7 +41,7 @@ type CaSearch = {
   c?: number | undefined;
   s?: number | undefined;
   k?: number | undefined;
-  p?: number | undefined;
+  u?: number | undefined;
   item?: CaItemKey | undefined;
   tab?: "assess" | "teacher" | undefined;
 };
@@ -54,7 +62,7 @@ export const Route = createFileRoute("/continuous-assessment")({
     const c = Number(raw["c"]);
     const s = Number(raw["s"]);
     const k = Number(raw["k"]);
-    const p = Number(raw["p"]);
+    const u = Number(raw["u"]);
     const item =
       typeof raw["item"] === "string" && VALID_ITEMS.has(raw["item"] as CaItemKey)
         ? (raw["item"] as CaItemKey)
@@ -65,7 +73,7 @@ export const Route = createFileRoute("/continuous-assessment")({
       ...(Number.isInteger(c) && c >= 0 ? { c } : {}),
       ...(Number.isInteger(s) && s >= 0 ? { s } : {}),
       ...(Number.isInteger(k) && k >= 0 ? { k } : {}),
-      ...(Number.isInteger(p) && p >= 0 ? { p } : {}),
+      ...(Number.isInteger(u) && u >= 0 ? { u } : {}),
       ...(item ? { item } : {}),
       ...(tab ? { tab } : {}),
     };
@@ -76,13 +84,13 @@ export const Route = createFileRoute("/continuous-assessment")({
       {
         name: "description",
         content:
-          "প্রথম থেকে পঞ্চম শ্রেণির পাঠভিত্তিক ধারাবাহিক মূল্যায়ন: কাজ-০১, কাজ-০২, শ্রেণিকাজ, ভাষাদক্ষতা ও ক্লাস টেস্ট।",
+          "প্রথম থেকে পঞ্চম শ্রেণির অধ্যায়/ইউনিটভিত্তিক ধারাবাহিক মূল্যায়ন: কাজ-০১, কাজ-০২, শ্রেণিকাজ, ভাষাদক্ষতা ও ক্লাস টেস্ট।",
       },
       { property: "og:title", content: "ধারাবাহিক মূল্যায়ন — শ্রেণি ও বিষয়ভিত্তিক মূল্যায়ন" },
       {
         property: "og:description",
         content:
-          "প্রথম থেকে পঞ্চম শ্রেণির পাঠভিত্তিক ধারাবাহিক মূল্যায়ন: ৩০ ও ৫০ নম্বর কাঠামো এবং ১৬:৯ স্লাইড কার্যক্রম।",
+          "প্রথম থেকে পঞ্চম শ্রেণির অধ্যায়ভিত্তিক ধারাবাহিক মূল্যায়ন: ৩০ ও ৫০ নম্বর কাঠামো এবং ১৬:৯ স্লাইড কার্যক্রম।",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -123,32 +131,27 @@ function ContinuousAssessmentPage() {
   const { user, roles } = useAuth();
   const viewerIsStaff = isStaff(roles);
 
-  // Bounded curriculum indexes
-  const cIdx = Math.min(CURRICULUM.length - 1, Math.max(0, search.c ?? 0));
+  const unit = resolveChapterUnit(search.c ?? 0, search.s ?? 0, search.k ?? 0, search.u);
+  const { c: cIdx, s: sIdx, k: kIdx, u: uIdx, title: unitTitle, caSlot } = unit;
   const cls = CURRICULUM[cIdx] ?? CURRICULUM[0]!;
-  const sIdx = Math.min(cls.subjects.length - 1, Math.max(0, search.s ?? 0));
   const subj = cls.subjects[sIdx] ?? cls.subjects[0]!;
-  const kIdx = Math.min(subj.chapters.length - 1, Math.max(0, search.k ?? 0));
-  const chapterName = subj.chapters[kIdx] ?? subj.chapters[0]!;
+  const subjectUnits = useMemo(() => getSubjectChapterUnits(cIdx, sIdx), [cIdx, sIdx]);
 
   const [periods, setPeriods] = useState<Period[]>([]);
-  const [periodsLoaded, setPeriodsLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    setPeriodsLoaded(false);
     loadPeriods(`${cIdx}/${sIdx}/${kIdx}`).then((list) => {
-      if (cancelled) return;
-      setPeriods(list);
-      setPeriodsLoaded(true);
+      if (!cancelled) setPeriods(list);
     });
     return () => {
       cancelled = true;
     };
   }, [cIdx, sIdx, kIdx]);
 
-  const pIdx = periods.length > 0 ? Math.min(periods.length - 1, Math.max(0, search.p ?? 0)) : 0;
-  const activePeriod = periods[pIdx];
+  const unitPeriods = useMemo(() => filterPeriodsForUnit(periods, unit), [periods, unit]);
+  const { tbSummary, tgSummary } = useMemo(() => summarizeUnitPages(unitPeriods), [unitPeriods]);
+
   const rubric = useMemo(() => resolveCaRubricScheme(cls.name, subj.name), [cls.name, subj.name]);
 
   const defaultConfig = useMemo(
@@ -156,11 +159,12 @@ function ContinuousAssessmentPage() {
       buildDefaultCaConfig({
         className: cls.name,
         subjectName: subj.name,
-        chapterName,
-        period: activePeriod,
+        chapterName: unitTitle,
+        tbPage: tbSummary || undefined,
+        tgPage: tgSummary || undefined,
         chapterKey: `${cIdx}/${sIdx}/${kIdx}`,
       }),
-    [cls.name, subj.name, chapterName, activePeriod, cIdx, sIdx, kIdx],
+    [cls.name, subj.name, unitTitle, tbSummary, tgSummary, cIdx, sIdx, kIdx],
   );
 
   const [savedConfig, setSavedConfig] = useState<CaLessonConfig | null>(null);
@@ -179,7 +183,6 @@ function ContinuousAssessmentPage() {
     if (search.tab) setActiveTab(search.tab);
   }, [search.tab]);
 
-  // Fetch student profiles for staff selection
   useEffect(() => {
     if (!viewerIsStaff) {
       setStudents([]);
@@ -189,31 +192,30 @@ function ContinuousAssessmentPage() {
     fetchCaStudentProfiles().then(setStudents);
   }, [viewerIsStaff]);
 
-  // Load saved lesson assessment config when lesson changes
   useEffect(() => {
     let cancelled = false;
     setSavedConfig(null);
-    fetchCaConfig(cIdx, sIdx, kIdx, pIdx, defaultConfig).then((cfg) => {
+    fetchCaConfig(cIdx, sIdx, kIdx, caSlot, defaultConfig).then((cfg) => {
       if (!cancelled) setSavedConfig(cfg);
     });
     return () => {
       cancelled = true;
     };
-  }, [cIdx, sIdx, kIdx, pIdx, defaultConfig]);
+  }, [cIdx, sIdx, kIdx, caSlot, defaultConfig]);
 
   const refreshSubmissions = useCallback(async () => {
     const map = await readCaSubmissions({
       c: cIdx,
       s: sIdx,
       k: kIdx,
-      p: pIdx,
+      p: caSlot,
       academicYear,
       rubric,
       targetStudentId: viewerIsStaff && selectedStudentId ? selectedStudentId : null,
       viewerIsStaff,
     });
     setSubmissions(map);
-  }, [cIdx, sIdx, kIdx, pIdx, academicYear, rubric, viewerIsStaff, selectedStudentId]);
+  }, [cIdx, sIdx, kIdx, caSlot, academicYear, rubric, viewerIsStaff, selectedStudentId]);
 
   useEffect(() => {
     void refreshSubmissions();
@@ -224,7 +226,6 @@ function ContinuousAssessmentPage() {
     [rubric, effectiveConfig],
   );
 
-  // Jump straight to item if ?item=... was provided in URL
   useEffect(() => {
     if (!search.item) return;
     const idx = slides.findIndex((sl) => sl.itemKey === search.item);
@@ -261,10 +262,10 @@ function ContinuousAssessmentPage() {
       c: cIdx,
       s: sIdx,
       k: kIdx,
-      p: pIdx,
+      p: caSlot,
       className: cls.name,
       subjectName: subj.name,
-      chapterName,
+      chapterName: unitTitle,
       lessonTitle: effectiveConfig.lessonTitle,
       academicYear,
       rubricSchemeId: rubric.id,
@@ -292,7 +293,7 @@ function ContinuousAssessmentPage() {
       c: cIdx,
       s: sIdx,
       k: kIdx,
-      p: pIdx,
+      p: caSlot,
       config: next,
       userId: user?.id ?? null,
     });
@@ -325,10 +326,10 @@ function ContinuousAssessmentPage() {
           <span className="text-muted-foreground">›</span>
           <Link
             to="/"
-            search={{ c: cIdx, s: sIdx, k: kIdx }}
+            search={{ c: cIdx, s: sIdx, k: kIdx, ...(uIdx !== undefined ? { u: uIdx } : {}) }}
             className="rounded-xl bg-card px-3 py-1.5 shadow-pop"
           >
-            {cls.name} · {subj.name}
+            {cls.name} · {subj.name} · {unitTitle}
           </Link>
           <span className="text-muted-foreground">›</span>
           <span className="rounded-xl bg-primary px-3 py-1.5 text-primary-foreground shadow-pop">
@@ -371,21 +372,27 @@ function ContinuousAssessmentPage() {
           শ্রেণি ও বিষয়ভিত্তিক ধারাবাহিক মূল্যায়ন
         </h1>
         <p className="text-sm font-semibold text-muted-foreground">
-          শ্রেণি ও বিষয় নির্বাচন করলে স্বয়ংক্রিয়ভাবে ৩০ বা ৫০ নম্বরের সঠিক মূল্যায়ন কাঠামো ও পাঠ্যবইয়ের পৃষ্ঠা
-          নির্ধারিত হয়।
+          প্রতিটি অধ্যায়/পাঠ/ইউনিটের সকল পিরিয়ড শেষে একটি পূর্ণাঙ্গ ৩০ বা ৫০ নম্বরের ধারাবাহিক মূল্যায়ন
+          সম্পন্ন করুন।
         </p>
       </header>
 
-      {/* Curriculum & Lesson Selection Controls */}
+      {/* Curriculum & Chapter/Unit Selection Controls (3 Selectors: Class -> Subject -> Chapter/Unit) */}
       <section className="card-play space-y-4 p-4 sm:p-5">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-3">
           <label className="space-y-1 text-xs font-extrabold text-muted-foreground">
             <span>শ্রেণি</span>
             <select
               className={SELECT_CLS}
               value={cIdx}
               onChange={(e) =>
-                updateRouteParams({ c: Number(e.target.value), s: 0, k: 0, p: 0, item: undefined })
+                updateRouteParams({
+                  c: Number(e.target.value),
+                  s: 0,
+                  k: 0,
+                  u: undefined,
+                  item: undefined,
+                })
               }
             >
               {CURRICULUM.map((c, idx) => (
@@ -406,7 +413,7 @@ function ContinuousAssessmentPage() {
                   c: cIdx,
                   s: Number(e.target.value),
                   k: 0,
-                  p: 0,
+                  u: undefined,
                   item: undefined,
                 })
               }
@@ -420,53 +427,29 @@ function ContinuousAssessmentPage() {
           </label>
 
           <label className="space-y-1 text-xs font-extrabold text-muted-foreground">
-            <span>অধ্যায় / ইউনিট</span>
+            <span>অধ্যায় / ইউনিট (সকল পিরিয়ড শেষে)</span>
             <select
               className={SELECT_CLS}
-              value={kIdx}
-              onChange={(e) =>
+              value={encodeChapterUnitValue(kIdx, uIdx)}
+              onChange={(e) => {
+                const parsed = parseChapterUnitValue(e.target.value);
                 updateRouteParams({
                   c: cIdx,
                   s: sIdx,
-                  k: Number(e.target.value),
-                  p: 0,
+                  k: parsed.k,
+                  u: parsed.u,
                   item: undefined,
-                })
-              }
+                });
+              }}
             >
-              {subj.chapters.map((ch, idx) => (
-                <option key={idx} value={idx}>
-                  {ch}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="space-y-1 text-xs font-extrabold text-muted-foreground">
-            <span>পাঠ / পিরিয়ড</span>
-            <select
-              className={SELECT_CLS}
-              value={pIdx}
-              disabled={!periodsLoaded || periods.length === 0}
-              onChange={(e) =>
-                updateRouteParams({
-                  c: cIdx,
-                  s: sIdx,
-                  k: kIdx,
-                  p: Number(e.target.value),
-                  item: undefined,
-                })
-              }
-            >
-              {periods.length === 0 ? (
-                <option value={0}>সাধারণ মূল্যায়ন</option>
-              ) : (
-                periods.map((pd, idx) => (
-                  <option key={idx} value={idx}>
-                    {pd.label} — {pd.title}
+              {subjectUnits.map((un) => {
+                const val = encodeChapterUnitValue(un.k, un.u);
+                return (
+                  <option key={val} value={val}>
+                    {un.title}
                   </option>
-                ))
-              )}
+                );
+              })}
             </select>
           </label>
         </div>
@@ -474,16 +457,17 @@ function ContinuousAssessmentPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <span className="rounded-lg bg-primary/10 px-2.5 py-1 text-primary">
-              {activePeriod ? `${activePeriod.label}: ${activePeriod.title}` : chapterName}
+              {unitTitle}
+              {unitPeriods.length > 0 ? ` · ${toBn(unitPeriods.length)}টি পিরিয়ড/সেশন শেষে` : ""}
             </span>
-            {activePeriod?.tb && (
+            {tbSummary && (
               <span className="rounded-lg bg-muted px-2.5 py-1 text-foreground">
-                পাঠ্যবই পৃষ্ঠা: {activePeriod.tb}
+                📘 পাঠ্যবই পৃষ্ঠা: {tbSummary}
               </span>
             )}
-            {activePeriod?.tg && (
+            {tgSummary && (
               <span className="rounded-lg bg-muted px-2.5 py-1 text-foreground">
-                শিক্ষক সহায়িকা: {activePeriod.tg}
+                📗 শিক্ষক সহায়িকা: {tgSummary}
               </span>
             )}
           </div>
@@ -626,7 +610,7 @@ function ContinuousAssessmentPage() {
         )
       ) : activeSlideIdx !== null ? (
         <CaSlidePlayer
-          key={`${cIdx}-${sIdx}-${kIdx}-${pIdx}-${selectedStudentId}-${academicYear}`}
+          key={`${cIdx}-${sIdx}-${kIdx}-${caSlot}-${selectedStudentId}-${academicYear}`}
           rubric={rubric}
           config={effectiveConfig}
           slides={slides}
@@ -725,7 +709,7 @@ function ContinuousAssessmentPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-2xl font-extrabold">
                 {selectedCompId === "all"
-                  ? "পাঠভিত্তিক ৮টি মূল্যায়ন আইটেম"
+                  ? "অধ্যায়ভিত্তিক ৮টি মূল্যায়ন আইটেম"
                   : `${rubric.components.find((c) => c.id === selectedCompId)?.title} — আইটেমসমূহ`}
               </h2>
               <span className="text-xs font-bold text-muted-foreground">

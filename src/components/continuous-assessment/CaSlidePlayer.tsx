@@ -439,7 +439,7 @@ export function CaSlidePlayer({
                                 isGraded && isSelected
                                   ? "border-white/40 bg-white/20 text-white"
                                   : isSelected
-                                    ? "border-slate-900 bg-slate-900 text-white"
+                                    ? "border-slate-800 bg-[#FDE68A] text-[#0F172A]"
                                     : "border-slate-300 bg-[#F8FAFC] text-[#0F172A]"
                               }`}
                             >
@@ -867,7 +867,7 @@ export function CaSlidePlayer({
                     type="button"
                     disabled={isBusy || teacherAutoOverride.trim() === ""}
                     onClick={() => void handleTeacherOverrideSubmit()}
-                    className="h-7 rounded-lg bg-slate-900 px-2.5 text-xs font-bold text-white disabled:opacity-50"
+                    className="h-7 rounded-lg border-2 border-slate-800 bg-[#FEF3C7] px-2.5 text-xs font-bold text-[#0F172A] hover:bg-amber-200 disabled:opacity-50"
                   >
                     আপডেট
                   </button>
@@ -894,9 +894,9 @@ export function CaSlidePlayer({
                   type="button"
                   onClick={() => onChangeSlideIdx(idx)}
                   aria-label={`স্লাইড ${idx + 1}`}
-                  className={`h-7 min-w-[28px] rounded-lg border px-1.5 text-[clamp(0.72rem,0.9vw,0.82rem)] font-bold transition tabular-nums ${
+                  className={`h-7 min-w-[28px] rounded-lg border-2 px-1.5 text-[clamp(0.72rem,0.9vw,0.82rem)] font-bold transition tabular-nums ${
                     idx === safeIdx
-                      ? "border-slate-900 bg-slate-900 text-white"
+                      ? "border-slate-800 bg-[#FEF3C7] text-[#0F172A] ring-2 ring-amber-400/50"
                       : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-200"
                   }`}
                 >

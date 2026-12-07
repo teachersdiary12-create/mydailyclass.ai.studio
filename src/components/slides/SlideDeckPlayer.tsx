@@ -234,9 +234,31 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
   );
 }
 
+function isDarkHexColor(hex?: string): boolean {
+  if (!hex) return false;
+  const clean = hex.trim().replace(/^#/, "");
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return false;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance < 0.55;
+}
+
 function StyledTextBox({ text, box }: { text: string; box: SlideTextBoxStyle }) {
-  const bg = box.backgroundColor || "#FFFBEB";
-  const fg = box.textColor || "#0F172A";
+  const isDarkBg = isDarkHexColor(box.backgroundColor);
+  const bg = !box.backgroundColor || isDarkBg ? "#FFFBEB" : box.backgroundColor;
+  const fg =
+    isDarkBg || !box.textColor || box.textColor.toLowerCase() === "#ffffff"
+      ? "#0F172A"
+      : box.textColor;
   const border = box.borderColor || "#CBD5E1";
   const fontSize = box.fontSize ?? 30;
   const widthPercent = box.widthPercent ?? 100;

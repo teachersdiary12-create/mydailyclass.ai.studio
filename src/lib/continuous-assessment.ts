@@ -841,11 +841,13 @@ export function buildDefaultCaConfig(ctx: {
   subjectName: string;
   chapterName: string;
   period?: Period | undefined;
+  tbPage?: string | undefined;
+  tgPage?: string | undefined;
   chapterKey?: string | undefined;
 }): CaLessonConfig {
   const topic = cleanTopicLabel(ctx.chapterName, ctx.period?.title);
-  const tbPage = cleanPageLabel(ctx.period?.tb);
-  const tgPage = cleanPageLabel(ctx.period?.tg);
+  const tbPage = cleanPageLabel(ctx.tbPage || ctx.period?.tb);
+  const tgPage = cleanPageLabel(ctx.tgPage || ctx.period?.tg);
   const isEnglish = ctx.subjectName.toLowerCase().includes("english");
   const isMath = ctx.subjectName.includes("গণিত");
 

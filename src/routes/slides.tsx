@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { UserBar } from "@/components/UserBar";
 import { CURRICULUM } from "@/lib/curriculum";
+import { resolveChapterUnit } from "@/lib/chapter-units";
 import { loadPeriods, type Period } from "@/lib/periods";
 import { fetchPeriodSlide, type LessonSlideRecord } from "@/lib/slides-db";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
@@ -12,6 +13,7 @@ type Search = {
   c?: number | undefined;
   s?: number | undefined;
   k?: number | undefined;
+  u?: number | undefined;
   p?: number | undefined;
 };
 
@@ -20,12 +22,14 @@ export const Route = createFileRoute("/slides")({
     const c = Number(s["c"]);
     const sub = Number(s["s"]);
     const k = Number(s["k"]);
+    const u = Number(s["u"]);
     const p = Number(s["p"]);
     return {
-      ...(Number.isInteger(c) ? { c } : {}),
-      ...(Number.isInteger(sub) ? { s: sub } : {}),
-      ...(Number.isInteger(k) ? { k } : {}),
-      ...(Number.isInteger(p) ? { p } : {}),
+      ...(Number.isInteger(c) && c >= 0 ? { c } : {}),
+      ...(Number.isInteger(sub) && sub >= 0 ? { s: sub } : {}),
+      ...(Number.isInteger(k) && k >= 0 ? { k } : {}),
+      ...(Number.isInteger(u) && u >= 0 ? { u } : {}),
+      ...(Number.isInteger(p) && p >= 0 ? { p } : {}),
     };
   },
   head: () => ({
@@ -48,10 +52,11 @@ export const Route = createFileRoute("/slides")({
 });
 
 function SlidesViewerPage() {
-  const { c = 0, s = 0, k = 0, p = 0 } = Route.useSearch();
+  const { c = 0, s = 0, k = 0, u, p = 0 } = Route.useSearch();
   const navigate = useNavigate();
   const { roles } = useAuth();
   const chapterKey = `${c}/${s}/${k}`;
+  const unit = resolveChapterUnit(c, s, k, u);
 
   const [record, setRecord] = useState<LessonSlideRecord | null | undefined>(undefined);
   const [period, setPeriod] = useState<Period | null>(null);
@@ -64,7 +69,6 @@ function SlidesViewerPage() {
 
   const cls = CURRICULUM[c];
   const subj = cls?.subjects[s];
-  const chapter = subj?.chapters[k];
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
@@ -73,7 +77,7 @@ function SlidesViewerPage() {
         <nav className="flex flex-wrap items-center gap-2 text-sm font-semibold">
           <Link
             to="/"
-            search={{ c, s, k }}
+            search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}) }}
             className="rounded-full bg-card px-3 py-1 shadow-pop text-primary"
           >
             ← পিরিয়ড তালিকা
@@ -82,16 +86,16 @@ function SlidesViewerPage() {
             <span className="rounded-full bg-card px-3 py-1 shadow-pop">{cls.name} শ্রেণি</span>
           )}
           {subj && <span className="rounded-full bg-card px-3 py-1 shadow-pop">{subj.name}</span>}
-          {chapter && (
+          {unit.title && (
             <span className="rounded-full bg-primary px-3 py-1 text-primary-foreground shadow-pop">
-              {chapter}
+              {unit.title}
             </span>
           )}
         </nav>
         {isStaff(roles) && (
           <Link
             to="/admin/slides"
-            search={{ c, s, k, p }}
+            search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}), p }}
             className="rounded-full bg-secondary px-4 py-1.5 text-xs font-bold text-secondary-foreground shadow-pop"
           >
             ✏️ স্লাইড সম্পাদনা করুন
@@ -129,7 +133,7 @@ function SlidesViewerPage() {
           {isStaff(roles) && (
             <Link
               to="/admin/slides"
-              search={{ c, s, k, p }}
+              search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}), p }}
               className="inline-block rounded-full bg-primary px-5 py-2 font-bold text-primary-foreground shadow-pop-primary"
             >
               ➕ এখান থেকে স্লাইড যুক্ত করুন
@@ -139,7 +143,12 @@ function SlidesViewerPage() {
       ) : record.deck ? (
         <SlideDeckPlayer
           deck={record.deck}
-          onExit={() => void navigate({ to: "/", search: { c, s, k } })}
+          onExit={() =>
+            void navigate({
+              to: "/",
+              search: { c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}) },
+            })
+          }
         />
       ) : (
         <div className="card-play space-y-4 p-5 text-center">
