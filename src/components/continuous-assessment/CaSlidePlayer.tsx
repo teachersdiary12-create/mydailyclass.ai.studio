@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { CheckCircle2, ChevronLeft, ChevronRight, GripVertical, RotateCcw, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Eye,
+  EyeOff,
+  GripVertical,
+  Maximize2,
+  Minimize2,
+  RotateCcw,
+  X,
+} from "lucide-react";
 import { CaIcon } from "@/components/continuous-assessment/CaIcon";
 import { CaInteractiveStage } from "@/components/continuous-assessment/CaInteractiveStage";
 import { Speak } from "@/components/play/ui";
@@ -94,6 +105,10 @@ export function CaSlidePlayer({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [teacherAutoOverride, setTeacherAutoOverride] = useState<string>("");
+  const [fullscreen, setFullscreen] = useState(false);
+  const [hideControls, setHideControls] = useState(false);
+  const [fsSupported, setFsSupported] = useState(true);
+  const containerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setErrorMsg(null);
@@ -103,6 +118,51 @@ export function CaSlidePlayer({
       curSub?.score !== null && curSub?.score !== undefined ? String(curSub.score) : "",
     );
   }, [safeIdx, itemSpec.key, submissions]);
+
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      setFsSupported(Boolean(document.documentElement.requestFullscreen));
+    }
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setFullscreen(active);
+      if (!active) setHideControls(false);
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  const toggleFs = async () => {
+    if (!containerRef.current) return;
+    if (document.fullscreenElement) {
+      await document.exitFullscreen().catch(() => {});
+    } else if (containerRef.current.requestFullscreen) {
+      await containerRef.current.requestFullscreen().catch(() => {
+        setFsSupported(false);
+      });
+    } else {
+      setFsSupported(false);
+    }
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowRight") {
+        onChangeSlideIdx(Math.min(slides.length - 1, safeIdx + 1));
+      } else if (e.key === "ArrowLeft") {
+        onChangeSlideIdx(Math.max(0, safeIdx - 1));
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        void toggleFs();
+      } else if (e.key === "Escape" && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onChangeSlideIdx, safeIdx, slides.length]);
 
   const progressPercent = Math.round(((safeIdx + 1) / slides.length) * 100);
 
@@ -243,49 +303,103 @@ export function CaSlidePlayer({
             : "প্রথম কলামের বাক্যাংশের সাথে তৃতীয় কলামের সঠিক অংশ মিলিয়ে দ্বিতীয় কলামে বসাও।";
 
   return (
-    <section className="space-y-4">
+    <section
+      ref={containerRef}
+      className={`space-y-4 ${
+        fullscreen
+          ? "flex h-screen w-screen flex-col justify-between overflow-y-auto bg-background p-3 sm:p-5"
+          : ""
+      }`}
+    >
       {/* Top Progress Bar & Slide Index (outside the slide stage) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-border bg-card px-4 py-3 shadow-sm">
-        <div className="flex items-center gap-3">
-          <CaIcon iconKey={itemSpec.icon} size={48} />
-          <div>
-            <p className="text-xs font-semibold text-muted-foreground">
-              {itemSpec.componentTitle} · পূর্ণমান {formatCaMarkBn(itemSpec.maxMarks)}
-            </p>
-            <h3 className="font-display text-lg font-extrabold sm:text-xl">
-              {itemSpec.title}
-              {slide.kind === "mcq_question" && ` — প্রশ্ন ${toBn(slide.questionIndex + 1)}/৫`}
-              {slide.kind === "true_false_question" && ` — বাক্য ${toBn(slide.questionIndex + 1)}/৫`}
-            </h3>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="text-right tabular-nums">
-            <p className="text-xs font-bold text-primary">
-              স্লাইড {toBn(safeIdx + 1)} / {toBn(slides.length)}
-            </p>
-            <div className="mt-1 h-2.5 w-28 overflow-hidden rounded-full bg-muted sm:w-36">
-              <div
-                className="h-full rounded-full bg-primary transition-all duration-200"
-                style={{ width: `${progressPercent}%` }}
-              />
+      {(!fullscreen || !hideControls) && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-border bg-card px-4 py-3 shadow-sm">
+          <div className="flex items-center gap-3">
+            <CaIcon iconKey={itemSpec.icon} size={48} />
+            <div>
+              <p className="text-xs font-semibold text-muted-foreground">
+                {itemSpec.componentTitle} · পূর্ণমান {formatCaMarkBn(itemSpec.maxMarks)}
+              </p>
+              <h3 className="font-display text-lg font-extrabold sm:text-xl">
+                {itemSpec.title}
+                {slide.kind === "mcq_question" && ` — প্রশ্ন ${toBn(slide.questionIndex + 1)}/৫`}
+                {slide.kind === "true_false_question" &&
+                  ` — বাক্য ${toBn(slide.questionIndex + 1)}/৫`}
+              </h3>
             </div>
           </div>
-          {onClose && (
+
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            <div className="text-right tabular-nums">
+              <p className="text-xs font-bold text-primary">
+                স্লাইড {toBn(safeIdx + 1)} / {toBn(slides.length)}
+              </p>
+              <div className="mt-1 h-2.5 w-24 overflow-hidden rounded-full bg-muted sm:w-32">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-200"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+            {fullscreen && (
+              <button
+                type="button"
+                onClick={() => setHideControls(true)}
+                className="inline-flex h-10 items-center gap-1 rounded-xl border border-border bg-muted px-3 text-xs font-bold hover:bg-muted/80"
+              >
+                <EyeOff className="h-4 w-4" /> কন্ট্রোল লুকান
+              </button>
+            )}
             <button
               type="button"
-              onClick={onClose}
-              className="inline-flex h-10 items-center gap-1 rounded-xl border border-border bg-muted px-3 text-xs font-bold hover:bg-muted/80"
+              onClick={() => void toggleFs()}
+              disabled={!fsSupported && !fullscreen}
+              title="পূর্ণ স্ক্রিন (কীবোর্ড: F)"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-slate-300 bg-[#FFFBEB] px-3 text-xs font-bold text-[#0F172A] shadow-sm transition hover:bg-amber-100 disabled:opacity-50"
             >
-              <X className="h-4 w-4" /> তালিকা
+              {fullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              {fullscreen ? "সাধারণ স্ক্রিন (Esc)" : "পূর্ণ স্ক্রিন (F)"}
             </button>
-          )}
+            {onClose && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (document.fullscreenElement) {
+                    void document.exitFullscreen().catch(() => {});
+                  }
+                  onClose();
+                }}
+                className="inline-flex h-10 items-center gap-1 rounded-xl border border-border bg-muted px-3 text-xs font-bold hover:bg-muted/80"
+              >
+                <X className="h-4 w-4" /> তালিকা
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {fullscreen && hideControls && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setHideControls(false)}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white/90 px-3 py-1 text-xs font-bold text-[#0F172A] shadow-sm backdrop-blur"
+          >
+            <Eye className="h-3.5 w-3.5" /> কন্ট্রোল দেখান
+          </button>
+        </div>
+      )}
 
       {/* Unified Strict 16:9 Slide Stage with Universal slide_background.png & 1cm Inner Safe Margin */}
-      <div className="ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop">
+      <div
+        className={`ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop ${
+          fullscreen
+            ? hideControls
+              ? "max-w-[min(96vw,calc((100vh-3.5rem)*16/9))]! border-primary/50"
+              : "max-w-[min(96vw,calc((100vh-7.5rem)*16/9))]! border-primary/50"
+            : ""
+        }`}
+      >
         <div className="flex h-full w-full flex-col justify-between gap-2 overflow-hidden">
           {/* High-Contrast Slide Header Strip */}
           <div className="flex flex-none flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-slate-200/95 bg-white/96 px-3.5 py-2 text-[#0F172A] shadow-sm">
@@ -323,10 +437,12 @@ export function CaSlidePlayer({
                   className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[clamp(0.72rem,0.92vw,0.84rem)] font-bold tabular-nums ${
                     sub.pending
                       ? "border-slate-300 bg-[#FFFBEB] text-[#0F172A]"
-                      : "border-[#15803D] bg-[#22C55E] text-white"
+                      : "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                   }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckCircle2
+                    className={`h-3.5 w-3.5 ${sub.pending ? "text-amber-700" : "text-[#15803D]"}`}
+                  />
                   {sub.pending
                     ? "জমা হয়েছে"
                     : `প্রাপ্ত: ${formatCaMarkBn(sub.score ?? 0)}/${formatCaMarkBn(itemSpec.maxMarks)}`}
@@ -411,11 +527,11 @@ export function CaSlidePlayer({
                         const optLabel = optIdx === 0 ? "ক" : "খ";
                         const cardColorCls = isGraded
                           ? isSelected && isCorrect
-                            ? "border-[#15803D] bg-[#22C55E] text-white"
+                            ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                             : isSelected && !isCorrect
-                              ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                              ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                               : isCorrect
-                                ? "border-[#15803D] bg-white/96 text-[#0F172A] ring-2 ring-[#22C55E]"
+                                ? "border-[#16A34A] bg-[#F0FDF4] text-[#0F172A] ring-2 ring-[#22C55E]/50"
                                 : "border-slate-200 bg-white/96 text-[#0F172A]"
                           : isSelected
                             ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A] ring-2 ring-slate-900/25"
@@ -437,10 +553,10 @@ export function CaSlidePlayer({
                             <span
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border font-display text-[clamp(0.95rem,1.25vw,1.15rem)] font-bold ${
                                 isGraded && isSelected
-                                  ? "border-white/40 bg-white/20 text-white"
+                                  ? "border-slate-700 bg-white text-[#0F172A]"
                                   : isSelected
                                     ? "border-slate-800 bg-[#FDE68A] text-[#0F172A]"
-                                    : "border-slate-300 bg-[#F8FAFC] text-[#0F172A]"
+                                    : "border-slate-300 bg-[#FFFBEB] text-[#0F172A]"
                               }`}
                             >
                               {optLabel}
@@ -449,10 +565,10 @@ export function CaSlidePlayer({
                               {optText}
                             </span>
                             {isGraded && isSelected && isCorrect && (
-                              <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                              <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" />
                             )}
                             {isGraded && isSelected && !isCorrect && (
-                              <X className="h-5 w-5 shrink-0 text-white" />
+                              <X className="h-5 w-5 shrink-0 text-[#B91C1C]" />
                             )}
                           </button>
                         );
@@ -467,7 +583,7 @@ export function CaSlidePlayer({
                         type="button"
                         disabled={isBusy || answeredCount < config.mcq.length}
                         onClick={() => void handleSubmitMcq()}
-                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-[#0284C7] bg-[#E0F2FE] px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BAE6FD] disabled:opacity-45"
                       >
                         {isBusy ? "হিসাব হচ্ছে…" : "বহুনির্বাচনী উত্তর জমা দিন"}
                       </button>
@@ -569,14 +685,14 @@ export function CaSlidePlayer({
                           }}
                           className={`min-h-[34px] min-w-[96px] rounded-xl border-2 px-2.5 py-0.5 text-center text-[clamp(0.86rem,1.15vw,1.02rem)] font-bold transition ${
                             isRowRight
-                              ? "border-[#15803D] bg-[#22C55E] text-white"
+                              ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                               : isRowWrong
-                                ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                                ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                                 : placed
                                   ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
                                   : selectedWord
                                     ? "border-dashed border-slate-800 bg-amber-50 text-[#0F172A]"
-                                    : "border-dashed border-slate-300 bg-[#F8FAFC] text-slate-600"
+                                    : "border-dashed border-slate-300 bg-[#FFFFFF] text-slate-600"
                           }`}
                         >
                           {placed || "শূন্যস্থান"}
@@ -592,7 +708,7 @@ export function CaSlidePlayer({
                     type="button"
                     disabled={isBusy || fillDraft.some((x) => !x)}
                     onClick={() => void handleSubmitFill()}
-                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-[#0284C7] bg-[#E0F2FE] px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BAE6FD] disabled:opacity-45"
                   >
                     {isBusy ? "সংরক্ষণ হচ্ছে…" : "শূন্যস্থান উত্তর জমা দিন"}
                   </button>
@@ -629,11 +745,11 @@ export function CaSlidePlayer({
                         const isCorrect = row.answer === choice;
                         const btnStyle = isGraded
                           ? isSelected && isCorrect
-                            ? "border-[#15803D] bg-[#22C55E] text-white"
+                            ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                             : isSelected && !isCorrect
-                              ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                              ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                               : isCorrect
-                                ? "border-[#15803D] bg-white/96 text-[#0F172A] ring-2 ring-[#22C55E]"
+                                ? "border-[#16A34A] bg-[#F0FDF4] text-[#0F172A] ring-2 ring-[#22C55E]/50"
                                 : "border-slate-200 bg-white/96 text-[#0F172A]"
                           : isSelected
                             ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A] ring-2 ring-slate-900/25"
@@ -653,13 +769,9 @@ export function CaSlidePlayer({
                             className={`flex min-h-[64px] items-center justify-center gap-3 rounded-2xl border-2 p-3.5 font-display text-[clamp(1.1rem,1.65vw,1.4rem)] font-bold shadow-sm transition ${btnStyle}`}
                           >
                             {choice === "শুদ্ধ" ? (
-                              <CheckCircle2
-                                className={`h-5 w-5 ${isGraded && isSelected ? "text-white" : "text-[#15803D]"}`}
-                              />
+                              <CheckCircle2 className="h-5 w-5 text-[#15803D]" />
                             ) : (
-                              <X
-                                className={`h-5 w-5 ${isGraded && isSelected ? "text-white" : "text-[#B91C1C]"}`}
-                              />
+                              <X className="h-5 w-5 text-[#B91C1C]" />
                             )}
                             <span>{choice}</span>
                           </button>
@@ -675,7 +787,7 @@ export function CaSlidePlayer({
                         type="button"
                         disabled={isBusy || answeredCount < config.true_false.length}
                         onClick={() => void handleSubmitTrueFalse()}
-                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
+                        className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-[#0284C7] bg-[#E0F2FE] px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BAE6FD] disabled:opacity-45"
                       >
                         {isBusy ? "হিসাব হচ্ছে…" : "শুদ্ধ/অশুদ্ধ জমা দিন"}
                       </button>
@@ -768,24 +880,20 @@ export function CaSlidePlayer({
                             }}
                             className={`flex min-h-[34px] w-full flex-1 items-center justify-between gap-1.5 rounded-xl border-2 px-2.5 py-1 text-left text-[clamp(0.78rem,1.02vw,0.94rem)] leading-tight font-bold transition ${
                               isPairRight
-                                ? "border-[#15803D] bg-[#22C55E] text-white"
+                                ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                                 : isPairWrong
-                                  ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                                  ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                                   : assignedRight
                                     ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
                                     : selectedRightId
                                       ? "border-dashed border-slate-800 bg-amber-50 text-[#0F172A]"
-                                      : "border-dashed border-slate-300 bg-[#F8FAFC] text-slate-600"
+                                      : "border-dashed border-slate-300 bg-[#FFFFFF] text-slate-600"
                             }`}
                           >
                             <span className="line-clamp-2 flex-1">
                               {assignedRight ? assignedRight.rightText : "এখানে বসান…"}
                             </span>
-                            {assignedRight && (
-                              <X
-                                className={`h-3.5 w-3.5 shrink-0 ${isPairRight || isPairWrong ? "text-white" : "text-slate-600"}`}
-                              />
-                            )}
+                            {assignedRight && <X className="h-3.5 w-3.5 shrink-0 text-[#0F172A]" />}
                           </button>
                         );
                       })}
@@ -833,7 +941,7 @@ export function CaSlidePlayer({
                     type="button"
                     disabled={isBusy || Object.keys(matchDraft).length < config.matching.length}
                     onClick={() => void handleSubmitMatching()}
-                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl bg-primary px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-primary-foreground shadow-sm disabled:opacity-45"
+                    className="inline-flex min-h-[38px] items-center gap-2 rounded-xl border-2 border-[#0284C7] bg-[#E0F2FE] px-4 py-1.5 text-[clamp(0.82rem,1.05vw,0.95rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BAE6FD] disabled:opacity-45"
                   >
                     {isBusy ? "হিসাব হচ্ছে…" : "মিলকরণ জমা দিন"}
                   </button>
@@ -909,7 +1017,7 @@ export function CaSlidePlayer({
               type="button"
               disabled={safeIdx === slides.length - 1}
               onClick={() => onChangeSlideIdx(Math.min(slides.length - 1, safeIdx + 1))}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-primary px-3 py-1 text-[clamp(0.76rem,0.95vw,0.88rem)] font-bold text-primary-foreground shadow-sm transition disabled:opacity-40"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border-2 border-[#0284C7] bg-[#E0F2FE] px-3 py-1 text-[clamp(0.76rem,0.95vw,0.88rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BAE6FD] disabled:opacity-40"
             >
               পরের স্লাইড <ChevronRight className="h-4 w-4" />
             </button>

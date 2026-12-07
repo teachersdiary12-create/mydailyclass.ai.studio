@@ -6,7 +6,6 @@ import { resolveChapterUnit } from "@/lib/chapter-units";
 import { loadPeriods, type Period } from "@/lib/periods";
 import { fetchPeriodSlide, type LessonSlideRecord } from "@/lib/slides-db";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
-import { useAuth, isStaff } from "@/lib/auth";
 import { toBn } from "@/lib/assessment-data";
 
 type Search = {
@@ -54,7 +53,6 @@ export const Route = createFileRoute("/slides")({
 function SlidesViewerPage() {
   const { c = 0, s = 0, k = 0, u, p = 0 } = Route.useSearch();
   const navigate = useNavigate();
-  const { roles } = useAuth();
   const chapterKey = `${c}/${s}/${k}`;
   const unit = resolveChapterUnit(c, s, k, u);
 
@@ -92,15 +90,6 @@ function SlidesViewerPage() {
             </span>
           )}
         </nav>
-        {isStaff(roles) && (
-          <Link
-            to="/admin/slides"
-            search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}), p }}
-            className="rounded-full bg-secondary px-4 py-1.5 text-xs font-bold text-secondary-foreground shadow-pop"
-          >
-            ✏️ স্লাইড সম্পাদনা করুন
-          </Link>
-        )}
       </div>
 
       {period && (
@@ -124,21 +113,18 @@ function SlidesViewerPage() {
 
       {record === undefined ? (
         <div className="card-play p-10 text-center text-muted-foreground">স্লাইড লোড হচ্ছে…</div>
-      ) : !record ? (
+      ) : !record || !record.published ? (
         <div className="card-play space-y-3 p-8 text-center">
           <p className="text-xl font-bold">
-            {period?.label || `পিরিয়ড ${toBn(p + 1)}`}-এর জন্য এখনো কোনো পাঠ উপস্থাপন স্লাইড যুক্ত করা
-            হয়নি।
+            {period?.label || `পিরিয়ড ${toBn(p + 1)}`}-এর জন্য পাঠ উপস্থাপন স্লাইড: ⏳ শীঘ্রই যুক্ত হবে।
           </p>
-          {isStaff(roles) && (
-            <Link
-              to="/admin/slides"
-              search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}), p }}
-              className="inline-block rounded-full bg-primary px-5 py-2 font-bold text-primary-foreground shadow-pop-primary"
-            >
-              ➕ এখান থেকে স্লাইড যুক্ত করুন
-            </Link>
-          )}
+          <Link
+            to="/"
+            search={{ c, s, k, ...(unit.u !== undefined ? { u: unit.u } : {}) }}
+            className="inline-block rounded-full border-2 border-slate-300 bg-[#FFFBEB] px-5 py-2 font-bold text-[#0F172A] shadow-pop"
+          >
+            ← পিরিয়ড তালিকায় ফিরে যান
+          </Link>
         </div>
       ) : record.deck ? (
         <SlideDeckPlayer

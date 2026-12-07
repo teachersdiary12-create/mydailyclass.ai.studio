@@ -63,8 +63,8 @@ export function SlideVideoEmbed({ video }: { video: SlideMediaVideo }) {
 
   if (!safeEmbedUrl) {
     return (
-      <div className="flex items-center gap-2 rounded-2xl border-2 border-[#B91C1C] bg-[#EF4444] p-3 text-sm font-bold text-white">
-        <AlertTriangle className="h-5 w-5 shrink-0" />
+      <div className="flex items-center gap-2 rounded-2xl border-2 border-[#DC2626] bg-[#FEE2E2] p-3 text-sm font-bold text-[#0F172A]">
+        <AlertTriangle className="h-5 w-5 shrink-0 text-[#B91C1C]" />
         <span>নিরাপত্তার কারণে এই ভিডিও লিংকটি প্রদর্শন করা সম্ভব নয়।</span>
       </div>
     );

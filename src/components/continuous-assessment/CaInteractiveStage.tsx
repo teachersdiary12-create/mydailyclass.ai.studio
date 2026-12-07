@@ -322,14 +322,14 @@ export function CaInteractiveStage({
                 true,
               )
             }
-            className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl bg-[#22C55E] px-5 py-2 text-[clamp(0.875rem,1.15vw,1rem)] font-bold text-white shadow-sm transition hover:brightness-95 active:translate-y-0.5 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center gap-2 rounded-2xl border-2 border-[#16A34A] bg-[#DCFCE7] px-5 py-2 text-[clamp(0.875rem,1.15vw,1rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BBF7D0] active:translate-y-0.5 disabled:opacity-50"
           >
-            <Sparkles className="h-4 w-4" />
+            <Sparkles className="h-4 w-4 text-[#15803D]" />
             {isEnglish ? "I said it clearly 🌟" : "আমি স্পষ্টভাবে বলেছি 🌟"}
           </button>
         </div>
         {(celebrating || earnedScore !== null) && (
-          <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#15803D] bg-[#22C55E] px-3 py-1 text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold text-white">
+          <div className="inline-flex items-center gap-2 rounded-xl border-2 border-[#16A34A] bg-[#DCFCE7] px-3 py-1 text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold text-[#0F172A]">
             <Stars n={3} size={17} />
             <span>
               {isEnglish
@@ -374,8 +374,8 @@ export function CaInteractiveStage({
                       idx === safeStep
                         ? "border-slate-800 bg-[#FEF3C7] text-[#0F172A] ring-2 ring-amber-400/50"
                         : isDone
-                          ? "border-[#15803D] bg-[#22C55E] text-white"
-                          : "border-slate-300 bg-[#F8FAFC] text-[#0F172A] hover:bg-slate-100"
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
+                          : "border-slate-300 bg-[#FFFFFF] text-[#0F172A] hover:bg-[#FFFBEB]"
                     }`}
                   >
                     {isEnglish ? idx + 1 : toBn(idx + 1)}
@@ -388,7 +388,7 @@ export function CaInteractiveStage({
 
         <div className="flex items-center gap-2">
           {(celebrating || earnedScore !== null) && (
-            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#15803D] bg-[#22C55E] px-2.5 py-0.5 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold text-white tabular-nums">
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#16A34A] bg-[#DCFCE7] px-2.5 py-0.5 text-[clamp(0.75rem,0.95vw,0.875rem)] font-bold text-[#0F172A] tabular-nums">
               <Stars n={3} size={14} />
               {formatCaMarkBn(earnedScore ?? itemSpec.maxMarks)}/{formatCaMarkBn(itemSpec.maxMarks)}
             </span>
@@ -453,17 +453,17 @@ export function CaInteractiveStage({
                       onClick={() => void handleSelectChoice(idx)}
                       className={`flex min-h-[60px] items-center gap-2.5 rounded-2xl border-2 p-3 text-left shadow-sm transition active:translate-y-0.5 ${
                         picked && isCorrect
-                          ? "border-[#15803D] bg-[#22C55E] text-white"
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                           : picked
-                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                            ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                             : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                       }`}
                     >
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border font-display text-[clamp(0.95rem,1.25vw,1.1rem)] font-bold ${
                           picked
-                            ? "border-white/40 bg-white/20 text-white"
-                            : "border-slate-300 bg-[#F8FAFC] text-[#0F172A]"
+                            ? "border-slate-700 bg-white text-[#0F172A]"
+                            : "border-slate-300 bg-[#FFFBEB] text-[#0F172A]"
                         }`}
                       >
                         {optionLabels[idx] ?? idx + 1}
@@ -472,15 +472,15 @@ export function CaInteractiveStage({
                         {opt}
                       </span>
                       {picked && isCorrect && (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" />
                       )}
-                      {picked && !isCorrect && <X className="h-5 w-5 shrink-0 text-white" />}
+                      {picked && !isCorrect && <X className="h-5 w-5 shrink-0 text-[#B91C1C]" />}
                     </button>
                   );
                 })}
               </div>
               {hintMsg && (
-                <p className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-white">
+                <p className="rounded-xl border border-[#DC2626] bg-[#FEE2E2] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-[#0F172A]">
                   {hintMsg}
                 </p>
               )}
@@ -543,17 +543,17 @@ export function CaInteractiveStage({
                       onClick={() => void handleSelectChoice(idx)}
                       className={`flex min-h-[54px] items-center gap-2.5 rounded-2xl border-2 p-3 text-left shadow-sm transition ${
                         picked && isRight
-                          ? "border-[#15803D] bg-[#22C55E] text-white"
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                           : picked
-                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
-                            : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
+                            ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
+                            : "border-slate-200 bg-[#FFFFFF] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                       }`}
                     >
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border font-bold ${
                           picked
-                            ? "border-white/40 bg-white/20 text-white"
-                            : "border-slate-300 bg-white text-[#0F172A]"
+                            ? "border-slate-700 bg-white text-[#0F172A]"
+                            : "border-slate-300 bg-[#FFFBEB] text-[#0F172A]"
                         }`}
                       >
                         {optionLabels[idx] ?? idx + 1}
@@ -562,9 +562,9 @@ export function CaInteractiveStage({
                         {opt}
                       </span>
                       {picked && isRight && (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" />
                       )}
-                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-white" />}
+                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-[#B91C1C]" />}
                     </button>
                   );
                 })}
@@ -632,9 +632,9 @@ export function CaInteractiveStage({
                     true,
                   )
                 }
-                className="inline-flex min-h-[38px] items-center gap-2 rounded-2xl bg-[#22C55E] px-4 py-1 text-[clamp(0.82rem,1.1vw,0.98rem)] font-bold text-white shadow-sm transition hover:brightness-95 active:translate-y-0.5 disabled:opacity-50"
+                className="inline-flex min-h-[38px] items-center gap-2 rounded-2xl border-2 border-[#16A34A] bg-[#DCFCE7] px-4 py-1 text-[clamp(0.82rem,1.1vw,0.98rem)] font-bold text-[#0F172A] shadow-sm transition hover:bg-[#BBF7D0] active:translate-y-0.5 disabled:opacity-50"
               >
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="h-4 w-4 text-[#15803D]" />
                 {isEnglish ? "I said it clearly 🌟" : "আমি স্পষ্টভাবে বলেছি 🌟"}
               </button>
             </div>
@@ -710,23 +710,23 @@ export function CaInteractiveStage({
                       onClick={() => void handleSelectChoice(idx)}
                       className={`flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border-2 px-4 py-2 font-display text-[clamp(1.05rem,1.6vw,1.35rem)] font-bold shadow-sm transition active:translate-y-0.5 ${
                         picked && isRight
-                          ? "border-[#15803D] bg-[#22C55E] text-white"
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                           : picked
-                            ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                            ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                             : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-500 hover:bg-white"
                       }`}
                     >
                       <span>{opt}</span>
                       {picked && isRight && (
-                        <CheckCircle2 className="h-5 w-5 shrink-0 text-white" />
+                        <CheckCircle2 className="h-5 w-5 shrink-0 text-[#15803D]" />
                       )}
-                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-white" />}
+                      {picked && !isRight && <X className="h-5 w-5 shrink-0 text-[#B91C1C]" />}
                     </button>
                   );
                 })}
               </div>
               {hintMsg && (
-                <p className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-white">
+                <p className="rounded-xl border border-[#DC2626] bg-[#FEE2E2] px-3 py-1 text-center text-[clamp(0.78rem,1vw,0.9rem)] font-bold text-[#0F172A]">
                   {hintMsg}
                 </p>
               )}
@@ -783,10 +783,10 @@ export function CaInteractiveStage({
                           onClick={() => void handleToggleSortItem(itemKey)}
                           className={`flex min-h-0 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center shadow-sm transition active:translate-y-0.5 ${
                             chosen && isPositive
-                              ? "border-[#15803D] bg-[#22C55E] text-white"
+                              ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                               : chosen && !isPositive
-                                ? "border-[#B91C1C] bg-[#EF4444] text-white"
-                                : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-white"
+                                ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
+                                : "border-slate-200 bg-[#FFFFFF] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                           }`}
                         >
                           <img
@@ -807,14 +807,14 @@ export function CaInteractiveStage({
 
                   <div className="flex min-h-[24px] items-center justify-center text-[clamp(0.8rem,1.05vw,0.95rem)] font-bold">
                     {sortState.allValidSelected ? (
-                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#15803D] bg-[#22C55E] px-3 py-0.5 text-white">
-                        <CheckCircle2 className="h-4 w-4" />
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#16A34A] bg-[#DCFCE7] px-3 py-0.5 text-[#0F172A]">
+                        <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
                         {isEnglish
                           ? `Awesome! Full ${itemSpec.maxMarks} marks awarded automatically!`
                           : `চমৎকার! স্বয়ংক্রিয়ভাবে পূর্ণমান ${formatCaMarkBn(itemSpec.maxMarks)} নম্বর অর্জিত হয়েছে!`}
                       </span>
                     ) : hintMsg ? (
-                      <span className="rounded-xl border border-[#B91C1C] bg-[#EF4444] px-3 py-0.5 text-white">
+                      <span className="rounded-xl border border-[#DC2626] bg-[#FEE2E2] px-3 py-0.5 text-[#0F172A]">
                         {hintMsg}
                       </span>
                     ) : null}

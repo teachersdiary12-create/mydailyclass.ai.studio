@@ -64,6 +64,24 @@ export async function fetchAllSlideRows(): Promise<LessonSlideRecord[]> {
   return (data ?? []).map(hydrate);
 }
 
+/** Returns chapter_key -> sorted list of period indices with published slides. */
+export async function fetchPublishedSlideIndexMap(): Promise<Record<string, number[]>> {
+  const { data } = await supabase
+    .from("lesson_slides")
+    .select("chapter_key,period_index")
+    .eq("published", true);
+
+  const map: Record<string, number[]> = {};
+  for (const row of data ?? []) {
+    const list = map[row.chapter_key] ?? [];
+    if (!list.includes(row.period_index)) {
+      list.push(row.period_index);
+    }
+    map[row.chapter_key] = list;
+  }
+  return map;
+}
+
 export async function savePeriodSlide(params: {
   chapterKey: string;
   periodIndex: number;

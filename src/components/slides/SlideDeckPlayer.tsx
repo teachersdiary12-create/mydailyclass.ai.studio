@@ -208,9 +208,9 @@ function GroupLetterFinder({ targetChar, gridChars }: { targetChar: string; grid
               onClick={() => tap(idx, ch)}
               className={`flex h-11 items-center justify-center rounded-xl border-2 font-display text-[clamp(1.25rem,1.9vw,1.65rem)] font-bold shadow-sm transition ${
                 isFound
-                  ? "border-[#15803D] bg-[#22C55E] text-white"
+                  ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
                   : isWrong
-                    ? "border-[#B91C1C] bg-[#EF4444] text-white"
+                    ? "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
                     : "border-slate-300 bg-[#FFFBEB] text-[#0F172A] hover:border-slate-500 hover:bg-white"
               }`}
             >
@@ -900,9 +900,9 @@ function SlideBody({ slide, deck }: { slide: SlideItem; deck: LessonSlideDeck })
                             className={`rounded-2xl border-2 p-2.5 font-display text-[clamp(0.95rem,1.35vw,1.18rem)] font-bold shadow-sm transition ${
                               picked
                                 ? opt.correct
-                                  ? "border-[#15803D] bg-[#22C55E] text-white"
-                                  : "border-[#B91C1C] bg-[#EF4444] text-white"
-                                : "border-slate-200 bg-[#F8FAFC] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
+                                  ? "border-[#16A34A] bg-[#DCFCE7] text-[#0F172A]"
+                                  : "border-[#DC2626] bg-[#FEE2E2] text-[#0F172A]"
+                                : "border-slate-200 bg-[#FFFFFF] text-[#0F172A] hover:border-slate-400 hover:bg-[#FFFBEB]"
                             }`}
                           >
                             {opt.label}

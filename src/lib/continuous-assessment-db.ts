@@ -19,6 +19,48 @@ export type StudentProfileOption = {
 const LOCAL_PREFIX = "ca-lesson-progress-v1";
 const LOCAL_CONFIG_PREFIX = "ca-lesson-config-v1";
 
+export const BUILTIN_CA_CHAPTER_KEYS = new Set(["0/3/0", "1/3/20"]);
+
+export async function fetchPublishedCaKeySet(): Promise<Set<string>> {
+  const keys = new Set<string>();
+  try {
+    const { data } = await supabase
+      .from("chapter_tools")
+      .select("chapter_key")
+      .eq("published", true);
+    for (const row of data ?? []) {
+      if (row.chapter_key.startsWith("ca-grade:")) continue;
+      keys.add(row.chapter_key);
+    }
+  } catch {
+    // ignore fetch error
+  }
+  return keys;
+}
+
+export function isCaAvailableForUnit(
+  unit: { c: number; s: number; k: number; caSlot: number; isSplitUnit?: boolean },
+  publishedCaKeys: Set<string>,
+): boolean {
+  const caKey = `ca:${unit.c}/${unit.s}/${unit.k}/${unit.caSlot}`;
+  if (publishedCaKeys.has(caKey)) return true;
+  const baseKey = `${unit.c}/${unit.s}/${unit.k}`;
+  if (BUILTIN_CA_CHAPTER_KEYS.has(baseKey)) return true;
+  if (!unit.isSplitUnit && publishedCaKeys.has(baseKey)) return true;
+  if (typeof window !== "undefined") {
+    try {
+      if (
+        localStorage.getItem(`${LOCAL_CONFIG_PREFIX}:${unit.c}/${unit.s}/${unit.k}/${unit.caSlot}`)
+      ) {
+        return true;
+      }
+    } catch {
+      // ignore localStorage failure
+    }
+  }
+  return false;
+}
+
 function configKey(c: number, s: number, k: number, p: number) {
   return `ca:${c}/${s}/${k}/${p}`;
 }
