@@ -71,8 +71,8 @@
 
 :root {
   --radius: 1.25rem;
-  --font-bn: "Noto Sans Bengali", "Hind Siliguri", system-ui, sans-serif;
-  --font-display: "Baloo Da 2", "Noto Sans Bengali", system-ui, sans-serif;
+  --font-bn: "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
+  --font-display: "Baloo Da 2", "Hind Siliguri", "Noto Sans Bengali", system-ui, sans-serif;
   --background: oklch(0.975 0.03 95);
   --foreground: oklch(0.28 0.06 250);
   --card: oklch(1 0 0);

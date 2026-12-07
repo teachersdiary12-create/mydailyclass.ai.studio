@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeSlideDisplayLabels,
   createSampleDeck,
+  DEFAULT_SLIDE2_SUBTITLE,
+  DEFAULT_TEACHER_BIO,
+  DEFAULT_TEACHER_PHOTO,
+  EXAMPLE_ANIMATED_SLIDE_ELEMENTS,
   getDefaultStageBackground,
   getDefaultStageIcon,
+  insertPracticeSubSlide,
   mergeIntroSlides,
   migrateDeckToV2,
+  normalizeTeacherBio,
   parseDeclarationDisplay,
   SLIDE_STAGES_16,
   validateDeckStages,
@@ -12,7 +19,7 @@ import {
 } from "./slide-schema";
 
 describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
-  it("creates a valid v2 pedagogical deck covering all 16 stages with combined intro slide", () => {
+  it("creates a valid v2 pedagogical deck covering all 16 mandatory stages", () => {
     const deck = createSampleDeck({
       className: "প্রথম",
       subjectName: "আমার বাংলা বই",
@@ -25,21 +32,40 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
 
     expect(deck.version).toBe(2);
     expect(deck.presentationSettings?.aspectRatio).toBe("16:9");
-    expect(deck.slides).toHaveLength(15);
+    expect(deck.slides).toHaveLength(16);
     expect(deck.slides[0]?.stage).toBe("greeting");
-    expect(deck.slides[1]?.stage).toBe("intro");
+    expect(deck.slides[1]?.stage).toBe("teacher_intro");
+    expect(deck.slides[1]?.title).toBe("শিক্ষক ও পাঠ পরিচিতি");
+    expect(deck.slides[1]?.subtitle).toBe(DEFAULT_SLIDE2_SUBTITLE);
+    expect(deck.slides[1]?.teacherPhotoUrl).toBe("/allicon/my-picture.png");
+    expect(deck.slides[1]?.teacherPhotoUrl).toBe(DEFAULT_TEACHER_PHOTO);
     expect(deck.slides[1]?.teacherName).toBe("রহিমা খাতুন");
     expect(deck.slides[1]?.className).toBe("প্রথম");
     expect(deck.slides[1]?.teacherBio).toBeTruthy();
-    expect(deck.slides[1]?.lessonSummary).toBeTruthy();
-    expect(deck.slides[14]?.slideNumber).toBe(15);
-    expect(deck.slides[14]?.stage).toBe("thank_you");
+    expect(deck.slides[2]?.stage).toBe("lesson_intro");
+    expect(deck.slides[15]?.slideNumber).toBe(16);
+    expect(deck.slides[15]?.stage).toBe("thank_you");
+
+    const defaultDeck = createSampleDeck();
+    expect(defaultDeck.slides[1]?.teacherBio).toBe(
+      "মোঃ মোস্তফা কামাল (সহকারী শিক্ষক, শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা | আইসিটি অ্যাম্বাসেডর, সাতক্ষীরা সদর)",
+    );
+    expect(defaultDeck.slides[1]?.teacherBio).toBe(DEFAULT_TEACHER_BIO);
+    expect(defaultDeck.slides[1]?.chapterName).toBe("পাঠ ১: আমার পরিচয়");
+
+    const legacyEnglishDeck = createSampleDeck({ teacherName: "Md.Mostafa Kamal" });
+    expect(legacyEnglishDeck.slides[1]?.teacherBio).toBe(DEFAULT_TEACHER_BIO);
+    expect(
+      normalizeTeacherBio(
+        "Md.Mostafa Kamal (সহকারী শিক্ষক, শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা সদর, সাতক্ষীরা।)",
+      ),
+    ).toBe(DEFAULT_TEACHER_BIO);
 
     const res = validateSlideDeck(JSON.stringify(deck));
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.deck.slides).toHaveLength(15);
-      expect(res.deck.slides[7]?.traceTarget).toBe("ক");
+      expect(res.deck.slides).toHaveLength(16);
+      expect(res.deck.slides[8]?.traceTarget).toBe("ক");
       const cov = validateDeckStages(res.deck);
       expect(cov.missingStages).toHaveLength(0);
       expect(cov.missingMandatory).toHaveLength(0);
@@ -160,7 +186,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     expect(deck.slides[0]?.background?.src).toBe("/allicon/slide_background.png");
     expect(deck.slides[0]?.background?.overlayOpacity).toBe(0);
     expect(deck.slides[1]?.background?.src).toBe("/allicon/slide_background.png");
-    expect(deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
+    expect(deck.slides[15]?.background?.src).toBe("/allicon/slide_background.png");
 
     expect(getDefaultStageBackground("teacher_intro", "প্রাথমিক গণিত").src).toBe(
       "/allicon/slide_background.png",
@@ -188,11 +214,11 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     const revalidated = validateSlideDeck(JSON.stringify(legacyDeck));
     expect(revalidated.ok).toBe(true);
     if (revalidated.ok) {
-      expect(revalidated.deck.slides[2]?.stageIcon).toBe(
+      expect(revalidated.deck.slides[3]?.stageIcon).toBe(
         "/allicon/slidetitle_icons/icon-learning_outcome.webp",
       );
-      expect(revalidated.deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
-      expect(revalidated.deck.slides[14]?.background?.overlayOpacity).toBe(0);
+      expect(revalidated.deck.slides[15]?.background?.src).toBe("/allicon/slide_background.png");
+      expect(revalidated.deck.slides[15]?.background?.overlayOpacity).toBe(0);
     }
   });
 
@@ -226,7 +252,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
           textbookPage: "১৫ পৃষ্ঠা",
           body: "দুই অঙ্কের যোগ শিখব।",
         },
-        ...base.slides.slice(2),
+        ...base.slides.slice(3),
       ],
     };
 
@@ -307,6 +333,73 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
       expect(dec?.textBoxStyle?.fontSize).toBe(72);
       expect(dec?.textBoxStyle?.widthPercent).toBe(40);
       expect(dec?.textBoxStyle?.paddingPx).toBe(40);
+    }
+  });
+
+  it("expands Slide 9 dynamically into 9.1, 9.2 sub-slides and validates animations/triggers", () => {
+    const base = createSampleDeck();
+    expect(computeSlideDisplayLabels(base.slides)).toHaveLength(16);
+    expect(computeSlideDisplayLabels(base.slides)[8]).toBe("৯");
+
+    const { deck: expanded, insertedIndex } = insertPracticeSubSlide(base, {
+      elements: EXAMPLE_ANIMATED_SLIDE_ELEMENTS,
+      audioUrl: "/audio/practice_9_2.mp3",
+      autoPlayAudio: true,
+    });
+    expect(insertedIndex).toBe(9);
+    expect(expanded.slides).toHaveLength(17);
+
+    const labels = computeSlideDisplayLabels(expanded.slides);
+    expect(labels[8]).toBe("৯.১");
+    expect(labels[9]).toBe("৯.২");
+    expect(labels[10]).toBe("১০");
+    expect(labels[16]).toBe("১৬");
+
+    const res = validateSlideDeck(JSON.stringify(expanded));
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      const practice2 = res.deck.slides[9];
+      expect(practice2?.audioUrl).toBe("/audio/practice_9_2.mp3");
+      expect(practice2?.autoPlayAudio).toBe(true);
+      expect(practice2?.elements).toHaveLength(3);
+      expect(practice2?.elements?.[1]?.trigger?.targetElementIds).toEqual(["el_answer_card"]);
+      expect(practice2?.elements?.[2]?.initiallyHidden).toBe(true);
+    }
+
+    // Rejects unsafe URLs inside elements and slide audioUrl
+    const unsafe = {
+      ...base,
+      slides: [
+        {
+          ...base.slides[0],
+          audioUrl: "javascript:alert(1)",
+          teacherPhotoUrl: "javascript:evil()",
+          elements: [
+            {
+              id: "x1",
+              type: "image",
+              imageUrl: "javascript:bad()",
+              x: 150,
+              y: -5,
+              w: 200,
+              h: 2,
+              animation: { type: "flyIn", direction: "left", order: 2 },
+            },
+          ],
+        },
+      ],
+    };
+    const safeRes = validateSlideDeck(JSON.stringify(unsafe));
+    expect(safeRes.ok).toBe(true);
+    if (safeRes.ok) {
+      const sl = safeRes.deck.slides[0]!;
+      expect(sl.audioUrl).toBeUndefined();
+      expect(sl.teacherPhotoUrl).toBeUndefined();
+      expect(sl.elements?.[0]?.imageUrl).toBeUndefined();
+      expect(sl.elements?.[0]?.x).toBe(95);
+      expect(sl.elements?.[0]?.y).toBe(0);
+      expect(sl.elements?.[0]?.w).toBe(100);
+      expect(sl.elements?.[0]?.h).toBe(5);
     }
   });
 });

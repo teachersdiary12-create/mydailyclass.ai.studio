@@ -1,19 +1,22 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
   Copy,
+  FileCode2,
   History,
   Plus,
   Sparkles,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { AdminLoginCard } from "@/components/AdminLoginCard";
 import { IconLibrary } from "@/components/IconLibrary";
 import { SlideDeckPlayer } from "@/components/slides/SlideDeckPlayer";
+import { SlideElementsEditor } from "@/components/slides/SlideElementsEditor";
 import {
   BackgroundAndIconEditor,
   ImageUploadManager,
@@ -34,11 +37,16 @@ import {
 } from "@/lib/chapter-units";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
+  computeSlideDisplayLabels,
   createSampleDeck,
   DEFAULT_DECLARATION_TEXTBOX_STYLE,
+  DEFAULT_TEACHER_BIO,
+  DEFAULT_TEACHER_NAME,
+  DEFAULT_TEACHER_PHOTO,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
+  insertPracticeSubSlide,
   mergeIntroSlides,
   migrateDeckToV2,
   parseDeclarationDisplay,
@@ -56,6 +64,7 @@ import {
   type SlideStage16Id,
   type SlideStageId,
   type SlideTextBoxStyle,
+  type SlideTransitionType,
 } from "@/lib/slide-schema";
 import {
   deleteSlideRow,
@@ -133,7 +142,7 @@ function SlidesAdminPage() {
   const [published, setPublished] = useState(true);
   const [tab, setTab] = useState<"form" | "code">("form");
   const [slideSubTab, setSlideSubTab] = useState<
-    "basic" | "content" | "activity" | "images" | "video" | "background"
+    "basic" | "content" | "activity" | "animations" | "images" | "video" | "background"
   >("basic");
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [newStageToAdd, setNewStageToAdd] = useState<SlideStage16Id | CombinedIntroStageId>(
@@ -148,6 +157,7 @@ function SlidesAdminPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [teacherFullName, setTeacherFullName] = useState<string>("");
   const [historyList, setHistoryList] = useState<VersionSnapshot[]>([]);
+  const codeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const activeUnit = resolveChapterUnit(c, s, k, u);
   const subjectUnits = useMemo(() => getSubjectChapterUnits(c, s), [c, s]);
@@ -262,6 +272,11 @@ function SlidesAdminPage() {
 
   const previewDeck: LessonSlideDeck | null = parsedValidation?.ok ? parsedValidation.deck : null;
 
+  const slideDisplayLabels = useMemo(
+    () => (previewDeck ? computeSlideDisplayLabels(previewDeck.slides) : []),
+    [previewDeck],
+  );
+
   const stageCoverage = useMemo(
     () => (previewDeck ? validateDeckStages(previewDeck) : null),
     [previewDeck],
@@ -301,6 +316,13 @@ function SlidesAdminPage() {
     );
   }
 
+  const effectiveTeacherName =
+    teacherFullName &&
+    !/md\.?\s*mostafa\s*kamal/i.test(teacherFullName) &&
+    teacherFullName !== "শ্রেণি শিক্ষক"
+      ? teacherFullName
+      : undefined;
+
   const updateDeck = (nextDeck: LessonSlideDeck) => {
     setText(JSON.stringify(nextDeck, null, 2));
   };
@@ -312,7 +334,7 @@ function SlidesAdminPage() {
       chapterName,
       periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
       periodTitle: currentPeriod?.title ?? chapterName,
-      teacherName: teacherFullName || "শ্রেণি শিক্ষক",
+      teacherName: effectiveTeacherName,
       tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
     });
     updateDeck(deck);
@@ -455,17 +477,20 @@ function SlidesAdminPage() {
         chapterName,
         periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
         periodTitle: currentPeriod?.title ?? chapterName,
-        teacherName: teacherFullName || "শ্রেণি শিক্ষক",
+        teacherName: effectiveTeacherName,
         tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
       });
 
     const preset = getStagePreset(stageId);
     const introSeed: Partial<SlideItem> =
-      stageId === "intro"
+      stageId === "intro" || stageId === "teacher_intro"
         ? {
-            teacherName: baseDeck.lessonMetadata?.teacherName || teacherFullName || "শ্রেণি শিক্ষক",
+            teacherPhotoUrl: DEFAULT_TEACHER_PHOTO,
+            teacherName: effectiveTeacherName || DEFAULT_TEACHER_NAME,
             teacherTitle: baseDeck.lessonMetadata?.teacherTitle || "সহকারী শিক্ষক",
-            schoolName: baseDeck.lessonMetadata?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়",
+            schoolName:
+              baseDeck.lessonMetadata?.schoolName || "শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা",
+            teacherBio: DEFAULT_TEACHER_BIO,
             className: baseDeck.className || cls?.name,
             subjectName: baseDeck.subjectName || subj?.name,
             chapterName: baseDeck.chapterName || chapterName,
@@ -502,8 +527,33 @@ function SlidesAdminPage() {
     const nextSlides = renumberSlides([...baseDeck.slides, newSlide]);
     updateDeck({ ...baseDeck, slides: nextSlides });
     setActiveSlideIdx(nextSlides.length - 1);
-    if (stageId === "intro") setSlideSubTab("content");
+    if (stageId === "intro" || stageId === "teacher_intro") setSlideSubTab("content");
     setMsg({ ok: true, lines: [`নতুন স্লাইড (${preset.stageLabel}) যুক্ত হয়েছে।`] });
+  };
+
+  const addPracticeSubSlide = () => {
+    const baseDeck: LessonSlideDeck =
+      previewDeck ??
+      createSampleDeck({
+        className: cls?.name ?? "প্রথম",
+        subjectName: subj?.name ?? "আমার বাংলা বই",
+        chapterName,
+        periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
+        periodTitle: currentPeriod?.title ?? chapterName,
+        teacherName: effectiveTeacherName,
+        tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
+      });
+    const { deck: updated, insertedIndex } = insertPracticeSubSlide(baseDeck);
+    const nextLabels = computeSlideDisplayLabels(updated.slides);
+    updateDeck(updated);
+    setActiveSlideIdx(insertedIndex);
+    setSlideSubTab("basic");
+    setMsg({
+      ok: true,
+      lines: [
+        `স্লাইড ৯-এর অধীনে নতুন অনুশীলন স্লাইড (${nextLabels[insertedIndex] ?? "৯.২"}) যুক্ত হয়েছে ✓`,
+      ],
+    });
   };
 
   const hasSeparateIntro = Boolean(
@@ -568,6 +618,68 @@ function SlidesAdminPage() {
     const ctxHeader = `শ্রেণি: ${cls?.name ?? ""}\nবিষয়: ${subj?.name ?? ""}\nঅধ্যায়: ${chapterName}\nপিরিয়ড: ${currentPeriod?.label ?? ""} — ${currentPeriod?.title ?? ""}\nপাঠ্যবই পৃষ্ঠা: ${currentPeriod?.tb || "নির্দিষ্ট পৃষ্ঠা"}\n\n`;
     void navigator.clipboard.writeText(ctxHeader + SLIDE_AI_PROMPT);
     setMsg({ ok: true, lines: ["এই পিরিয়ডের তথ্যসহ ১৬-ধাপের AI প্রম্পট কপি হয়েছে ✓"] });
+  };
+
+  const openSupportedCodeInput = () => {
+    setTab("code");
+    requestAnimationFrame(() => {
+      codeTextareaRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      codeTextareaRef.current?.focus();
+    });
+  };
+
+  const copySupportedSampleJson = () => {
+    const deck = createSampleDeck({
+      className: cls?.name ?? "প্রথম",
+      subjectName: subj?.name ?? "আমার বাংলা বই",
+      chapterName,
+      periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
+      periodTitle: currentPeriod?.title ?? chapterName,
+      teacherName: effectiveTeacherName,
+      tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
+    });
+    void navigator.clipboard.writeText(JSON.stringify(deck, null, 2));
+    setMsg({
+      ok: true,
+      lines: [
+        "এই পিরিয়ডের সাপোর্টেড ১৬-ধাপের পূর্ণাঙ্গ JSON কোড কপি হয়েছে ✓ — চাইলে এডিট করে পেস্ট করতে পারেন।",
+      ],
+    });
+  };
+
+  const handleJsonFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const content = await file.text();
+      setText(content);
+      setTab("code");
+      const v = validateSlideDeck(content);
+      if (v.ok) {
+        setActiveSlideIdx(0);
+        setShowPreview(true);
+        setMsg({
+          ok: true,
+          lines: [
+            `“${file.name}” সফলভাবে লোড ও যাচাই হয়েছে ✓ — মোট ${toBn(v.deck.slides.length)}টি স্লাইড।`,
+          ],
+        });
+      } else {
+        setMsg({ ok: false, lines: v.errors });
+      }
+    } catch {
+      setMsg({ ok: false, lines: ["JSON ফাইলটি পড়া যায়নি।"] });
+    } finally {
+      e.target.value = "";
+    }
+  };
+
+  const validateAndOpenVisual = () => {
+    const v = checkCode();
+    if (v.ok) {
+      setActiveSlideIdx(0);
+      setTab("form");
+    }
   };
 
   const safeSlideIdx = previewDeck
@@ -791,6 +903,13 @@ function SlidesAdminPage() {
           >
             <Sparkles className="h-4 w-4" /> ১৬ ধাপের নমুনা স্লাইড লোড করুন
           </button>
+          <button
+            type="button"
+            onClick={openSupportedCodeInput}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-primary/40 bg-primary/10 px-4 py-2 text-xs font-bold text-primary transition hover:bg-primary/20 sm:text-sm"
+          >
+            <FileCode2 className="h-4 w-4" /> 📥 প্রস্তুতকৃত সাপোর্টেড কোড ইনপুট করুন
+          </button>
           {previewDeck &&
             (previewDeck.version === 1 || (stageCoverage?.missingStages.length ?? 0) > 0) && (
               <button
@@ -895,15 +1014,54 @@ function SlidesAdminPage() {
         )}
 
         {tab === "code" ? (
-          <div className="space-y-2">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-primary/25 bg-primary/5 p-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-extrabold text-primary sm:text-sm">
+                  প্রস্তুতকৃত সাপোর্টেড স্লাইড JSON কোড ইনপুট করুন (v1 / v2 / v3)
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  নিচের বক্সে সরাসরি সাপোর্টেড JSON কোড পেস্ট করুন অথবা কম্পিউটার থেকে `.json` ফাইল আপলোড
+                  করুন।
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-2 border-border bg-card px-3 py-1.5 text-xs font-bold hover:border-primary">
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>.json ফাইল আপলোড</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleJsonFileUpload}
+                    className="hidden"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={copySupportedSampleJson}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1.5 text-xs font-bold text-secondary-foreground"
+                >
+                  <Copy className="h-3.5 w-3.5" /> সাপোর্টেড নমুনা কোড কপি
+                </button>
+              </div>
+            </div>
             <textarea
+              ref={codeTextareaRef}
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={18}
-              placeholder="এখানে ১৬ ধাপের স্লাইড JSON কোড পেস্ট করুন অথবা '১৬ ধাপের নমুনা স্লাইড লোড করুন' বোতামে চাপ দিন…"
-              className="w-full rounded-xl border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed"
+              placeholder="এখানে প্রস্তুতকৃত ১৬ ধাপের সাপোর্টেড স্লাইড JSON কোড পেস্ট করুন অথবা উপরে '.json ফাইল আপলোড' / '১৬ ধাপের নমুনা স্লাইড লোড করুন' বোতামে চাপ দিন…"
+              className="w-full rounded-xl border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed focus:border-primary focus:outline-none"
             />
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={validateAndOpenVisual}
+                disabled={!text.trim()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> কোড যাচাই ও ভিজ্যুয়াল এডিটরে খুলুন
+              </button>
               <button
                 type="button"
                 onClick={formatJson}
@@ -911,6 +1069,17 @@ function SlidesAdminPage() {
                 className="rounded-full bg-muted px-3 py-1.5 text-xs font-bold disabled:opacity-50"
               >
                 ফরম্যাট করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setText("");
+                  setMsg(null);
+                }}
+                disabled={!text.trim()}
+                className="rounded-full bg-destructive/10 px-3 py-1.5 text-xs font-bold text-destructive disabled:opacity-50"
+              >
+                কোড মুছে ফেলুন
               </button>
             </div>
           </div>
@@ -929,7 +1098,7 @@ function SlidesAdminPage() {
               </div>
             ) : (
               <>
-                {/* Slide selector pills + Add Slide */}
+                {/* Slide selector pills + Add Practice 9.x + Add Any Stage */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted/20 p-3">
                   <div className="flex flex-wrap gap-1.5">
                     {previewDeck.slides.map((sl, idx) => (
@@ -940,15 +1109,25 @@ function SlidesAdminPage() {
                         className={`rounded-full px-3 py-1 text-xs font-bold transition ${
                           idx === safeSlideIdx
                             ? "bg-primary text-primary-foreground shadow-pop"
-                            : "bg-background text-muted-foreground hover:text-foreground"
+                            : sl.stage === "practice"
+                              ? "border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                              : "bg-background text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        {toBn(idx + 1)}. {sl.emoji} {sl.stageLabel.slice(0, 14)}
+                        {slideDisplayLabels[idx] ?? toBn(idx + 1)}. {sl.emoji}{" "}
+                        {sl.stageLabel.slice(0, 14)}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={addPracticeSubSlide}
+                      className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-amber-600"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> অনুশীলন স্লাইড যুক্ত করুন (৯.x)
+                    </button>
                     <select
                       aria-label="নতুন স্লাইডের ধাপ"
                       value={newStageToAdd}
@@ -979,7 +1158,8 @@ function SlidesAdminPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
                       <div>
                         <p className="font-display text-lg font-extrabold text-primary">
-                          স্লাইড {toBn(activeSlide.slideNumber)} — {activeSlide.stageLabel}
+                          স্লাইড {slideDisplayLabels[safeSlideIdx] ?? toBn(activeSlide.slideNumber)}{" "}
+                          — {activeSlide.stageLabel}
                         </p>
                         <span className="text-xs text-muted-foreground">
                           ধাপ {toBn(getStagePreset(activeSlide.stage).stepNumber)} / ১৬ · মোট স্লাইড{" "}
@@ -1030,18 +1210,22 @@ function SlidesAdminPage() {
                           { id: "content", label: "২. মূল লেখা ও পরিচিতি" },
                           { id: "activity", label: "৩. শিখন কার্যক্রম" },
                           {
+                            id: "animations",
+                            label: `৪. অ্যানিমেশন ও ট্রিগার (${toBn(activeSlide.elements?.length ?? 0)})`,
+                          },
+                          {
                             id: "images",
-                            label: `৪. ছবি আপলোড (${toBn(activeSlide.media?.images?.length ?? 0)})`,
+                            label: `৫. ছবি আপলোড (${toBn(activeSlide.media?.images?.length ?? 0)})`,
                           },
                           {
                             id: "video",
                             label: activeSlide.media?.video
-                              ? "৫. YouTube ভিডিও ✓"
-                              : "৫. YouTube ভিডিও",
+                              ? "৬. YouTube ভিডিও ✓"
+                              : "৬. YouTube ভিডিও",
                           },
                           {
                             id: "background",
-                            label: "৬. ব্যাকগ্রাউন্ড ও আইকন",
+                            label: "৭. ব্যাকগ্রাউন্ড ও আইকন",
                           },
                         ] as const
                       ).map((t) => (
@@ -1145,7 +1329,50 @@ function SlidesAdminPage() {
                               }
                             />
                           </label>
+                          <label className="space-y-1 text-xs font-bold">
+                            <span>স্লাইড ট্রানজিশন (Transition)</span>
+                            <select
+                              className={inp}
+                              value={activeSlide.transition ?? "fade"}
+                              onChange={(e) =>
+                                updateSlideInDeck(safeSlideIdx, {
+                                  transition: e.target.value as SlideTransitionType,
+                                })
+                              }
+                            >
+                              <option value="fade">Fade (মসৃণ পরিবর্তন)</option>
+                              <option value="slide">Slide (পাশ থেকে)</option>
+                              <option value="zoom">Zoom (বড় হয়ে আসা)</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-xs font-bold">
+                            <span>বাংলা অডিও URL (ঐচ্ছিক MP3)</span>
+                            <input
+                              className={inp}
+                              placeholder="/audio/slide_1.mp3 বা https://..."
+                              value={activeSlide.audioUrl ?? ""}
+                              onChange={(e) =>
+                                updateSlideInDeck(safeSlideIdx, {
+                                  audioUrl: e.target.value || undefined,
+                                })
+                              }
+                            />
+                          </label>
                         </div>
+
+                        <label className="inline-flex items-center gap-2 text-xs font-bold">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeSlide.autoPlayAudio)}
+                            onChange={(e) =>
+                              updateSlideInDeck(safeSlideIdx, {
+                                autoPlayAudio: e.target.checked,
+                              })
+                            }
+                            className="h-4 w-4 accent-primary"
+                          />
+                          <span>এই স্লাইডে এলে অডিও স্বয়ংক্রিয়ভাবে বাজবে</span>
+                        </label>
 
                         <div className="space-y-1 text-xs font-bold">
                           <div className="flex items-center justify-between gap-2">
@@ -1702,43 +1929,89 @@ function SlidesAdminPage() {
                         </label>
 
                         {activeSlide.stage === "teacher_intro" && (
-                          <div className="grid gap-3 sm:grid-cols-3">
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>শিক্ষকের নাম</span>
-                              <input
+                          <div className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/50 p-3.5">
+                            <p className="font-display text-sm font-extrabold text-amber-950">
+                              👩‍🏫 স্লাইড ২ — শিক্ষক ও পাঠ পরিচিতি
+                            </p>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>শিক্ষকের ছবি (Photo URL)</span>
+                                <input
+                                  className={inp}
+                                  placeholder={DEFAULT_TEACHER_PHOTO}
+                                  value={activeSlide.teacherPhotoUrl ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherPhotoUrl: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>অধ্যায় / পাঠ</span>
+                                <input
+                                  className={inp}
+                                  placeholder="পাঠ ১: আমার পরিচয়"
+                                  value={activeSlide.chapterName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      chapterName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                            </div>
+                            <label className="block space-y-1 text-xs font-bold">
+                              <span>শিক্ষক পরিচিতি পূর্ণ বিবরণ (ছবির নিচে)</span>
+                              <textarea
+                                rows={2}
                                 className={inp}
-                                value={activeSlide.teacherName ?? ""}
+                                value={activeSlide.teacherBio ?? ""}
                                 onChange={(e) =>
                                   updateSlideInDeck(safeSlideIdx, {
-                                    teacherName: e.target.value || undefined,
+                                    teacherBio: e.target.value || undefined,
                                   })
                                 }
                               />
                             </label>
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>পদবি</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.teacherTitle ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    teacherTitle: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>বিদ্যালয়ের নাম</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.schoolName ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    schoolName: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
+                            <div className="grid gap-3 sm:grid-cols-3">
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>শিক্ষকের নাম</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.teacherName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>পদবি</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.teacherTitle ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherTitle: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>বিদ্যালয়ের নাম</span>
+                                <input
+                                  className={inp}
+                                  value={activeSlide.schoolName ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      schoolName: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                            </div>
                           </div>
                         )}
 
@@ -2007,7 +2280,20 @@ function SlidesAdminPage() {
                       </div>
                     )}
 
-                    {/* Sub-Tab 4: Direct GitHub Image Upload Manager */}
+                    {/* Sub-Tab 4: Framer Motion Animations & Shape Triggers */}
+                    {slideSubTab === "animations" && (
+                      <SlideElementsEditor
+                        elements={activeSlide.elements ?? []}
+                        onChange={(nextElements) =>
+                          updateSlideInDeck(safeSlideIdx, {
+                            elements: nextElements.length > 0 ? nextElements : undefined,
+                          })
+                        }
+                        onShowPreview={() => setShowPreview(true)}
+                      />
+                    )}
+
+                    {/* Sub-Tab 5: Direct GitHub Image Upload Manager */}
                     {slideSubTab === "images" && (
                       <ImageUploadManager
                         images={activeSlide.media?.images ?? []}
@@ -2038,7 +2324,7 @@ function SlidesAdminPage() {
                       />
                     )}
 
-                    {/* Sub-Tab 5: Safe YouTube Embed Editor */}
+                    {/* Sub-Tab 6: Safe YouTube Embed Editor */}
                     {slideSubTab === "video" && (
                       <YouTubeEmbedEditor
                         video={activeSlide.media?.video ?? null}
@@ -2053,7 +2339,7 @@ function SlidesAdminPage() {
                       />
                     )}
 
-                    {/* Sub-Tab 6: Slide Type Background & Stage Icon */}
+                    {/* Sub-Tab 7: Slide Type Background & Stage Icon */}
                     {slideSubTab === "background" && (
                       <BackgroundAndIconEditor
                         stage={activeSlide.stage}
@@ -2196,12 +2482,21 @@ function SlidesAdminPage() {
         </section>
       )}
 
-      {/* 16 Pedagogical Stages Reference & AI Prompt */}
+      {/* 16 Pedagogical Stages Reference, PPTX Python Converter & AI Prompt */}
       <details className="card-play p-5">
         <summary className="cursor-pointer font-bold">
-          ১৬ ধাপের পাঠ উপস্থাপন কাঠামো (Version 2) এবং AI প্রম্পট
+          ১৬ ধাপের পাঠ উপস্থাপন কাঠামো, PPTX কনভার্টার ও AI প্রম্পট
         </summary>
         <div className="mt-3 space-y-3">
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs space-y-1">
+            <p className="font-bold text-primary">
+              🐍 PowerPoint (.pptx) থেকে স্বয়ংক্রিয় JSON রূপান্তর (scripts/pptx_to_slides_json.py):
+            </p>
+            <code className="block rounded-lg bg-background p-2 font-mono text-[11px]">
+              python scripts/pptx_to_slides_json.py lesson.pptx -o lesson_slides.json --assets-dir
+              public/uploads/pptx/lesson --scaffold-16
+            </code>
+          </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {SLIDE_STAGES_16.map((p) => (
               <div

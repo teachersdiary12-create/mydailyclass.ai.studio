@@ -1,4 +1,82 @@
+import { toBn } from "./assessment-data";
 import { buildSafeYouTubeEmbedUrl, extractYouTubeVideoId } from "./youtube";
+
+export const DEFAULT_TEACHER_PHOTO = "/allicon/my-picture.png";
+export const DEFAULT_TEACHER_NAME = "মোঃ মোস্তফা কামাল";
+export const DEFAULT_TEACHER_BIO =
+  "মোঃ মোস্তফা কামাল (সহকারী শিক্ষক, শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা | আইসিটি অ্যাম্বাসেডর, সাতক্ষীরা সদর)";
+export const DEFAULT_SLIDE2_SUBTITLE = "আমার পরিচয় - নিজের নাম, শ্রেণি, রোল ও বিদ্যালয় বলা";
+export const DEFAULT_SLIDE2_CHAPTER = "পাঠ ১: আমার পরিচয়";
+
+export function normalizeTeacherBio(
+  rawBio?: string,
+  teacherName?: string,
+  teacherTitle?: string,
+  schoolName?: string,
+): string {
+  const bio = (rawBio || "").trim();
+  const isLegacyEnglishOrOld =
+    !bio ||
+    /md\.?\s*mostafa\s*kamal/i.test(bio) ||
+    bio.includes("শ্রেণি শিক্ষক") ||
+    bio.includes("শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, | আইসিটি অ্যাম্বাসেডর") ||
+    bio.includes("শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা সদর, সাতক্ষীরা");
+  if (!isLegacyEnglishOrOld) return bio;
+  const name = (teacherName || "").trim();
+  if (
+    name &&
+    !/md\.?\s*mostafa\s*kamal/i.test(name) &&
+    name !== DEFAULT_TEACHER_NAME &&
+    name !== "শ্রেণি শিক্ষক"
+  ) {
+    return `${name} (${teacherTitle || "সহকারী শিক্ষক"}, ${schoolName || "শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা"})`;
+  }
+  return DEFAULT_TEACHER_BIO;
+}
+
+export type SlideAnimationType = "none" | "fade" | "flyIn" | "zoom" | "bounce";
+export type SlideFlyDirection = "left" | "right" | "top" | "bottom";
+export type SlideTransitionType = "fade" | "slide" | "zoom";
+export type SlideElementType = "text" | "shape" | "card" | "image" | "button";
+export type SlideShapeVariant = "rounded_box" | "pill" | "callout" | "arrow" | "circle" | "star";
+
+export type SlideElementAnimation = {
+  type: SlideAnimationType;
+  direction?: SlideFlyDirection | undefined;
+  delay?: number | undefined;
+  duration?: number | undefined;
+  order?: number | undefined;
+};
+
+export type SlideShapeTrigger = {
+  triggerId?: string | undefined;
+  targetElementIds: string[];
+  action: "reveal" | "hide" | "toggle" | "bounce";
+  hint?: string | undefined;
+};
+
+export type SlideCanvasElement = {
+  id: string;
+  type: SlideElementType;
+  shapeVariant?: SlideShapeVariant | undefined;
+  content?: string | undefined;
+  imageUrl?: string | undefined;
+  emoji?: string | undefined;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  bgColor?: string | undefined;
+  textColor?: string | undefined;
+  borderColor?: string | undefined;
+  fontSize?: number | undefined;
+  textAlign?: "left" | "center" | "right" | undefined;
+  animation?: SlideElementAnimation | undefined;
+  initiallyHidden?: boolean | undefined;
+  trigger?: SlideShapeTrigger | undefined;
+  audioUrl?: string | undefined;
+  speechText?: string | undefined;
+};
 
 export type SlideStage16Id =
   | "greeting"
@@ -107,6 +185,11 @@ export type SlideItem = {
   body?: string | undefined;
   textBoxStyle?: SlideTextBoxStyle | undefined;
   speechText?: string | undefined;
+  audioUrl?: string | undefined;
+  autoPlayAudio?: boolean | undefined;
+  teacherPhotoUrl?: string | undefined;
+  transition?: SlideTransitionType | undefined;
+  elements?: SlideCanvasElement[] | undefined;
   emoji?: string | undefined;
   stageIcon?: string | undefined;
   imageUrl?: string | undefined;
@@ -158,7 +241,7 @@ export type PresentationSettings = {
 };
 
 export type LessonSlideDeck = {
-  version: 1 | 2;
+  version: 1 | 2 | 3;
   title: string;
   className?: string | undefined;
   subjectName?: string | undefined;
@@ -189,9 +272,9 @@ export const SLIDE_STAGES_16: {
   {
     stepNumber: 2,
     stage: "teacher_intro",
-    stageLabel: "শিক্ষক পরিচিতি",
+    stageLabel: "শিক্ষক ও পাঠ পরিচিতি",
     emoji: "👩‍🏫",
-    defaultTitle: "শিক্ষক পরিচিতি",
+    defaultTitle: "শিক্ষক ও পাঠ পরিচিতি",
   },
   {
     stepNumber: 3,
@@ -356,7 +439,7 @@ const LEGACY_PRESET_MAP: Record<
 export const COMBINED_INTRO_PRESET = {
   stepNumber: 2,
   stage: "intro" as const,
-  stageLabel: "পরিচিতি (শিক্ষক ও পাঠ পরিচিতি)",
+  stageLabel: "শিক্ষক ও পাঠ পরিচিতি",
   emoji: "🪪",
   defaultTitle: "শিক্ষক ও পাঠ পরিচিতি",
 };
@@ -618,6 +701,132 @@ function parseBackground(rawBg: unknown): SlideBackground | undefined {
 }
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
+const UNSAFE_URL_RE = /^(?:javascript|vbscript|data:text\/html):/i;
+
+function safeUrlStr(v: unknown): string | undefined {
+  const s = str(v);
+  if (!s || UNSAFE_URL_RE.test(s)) return undefined;
+  return s;
+}
+
+const VALID_ANIM_TYPES = new Set<SlideAnimationType>(["none", "fade", "flyIn", "zoom", "bounce"]);
+const VALID_FLY_DIRS = new Set<SlideFlyDirection>(["left", "right", "top", "bottom"]);
+const VALID_EL_TYPES = new Set<SlideElementType>(["text", "shape", "card", "image", "button"]);
+const VALID_SHAPE_VARIANTS = new Set<SlideShapeVariant>([
+  "rounded_box",
+  "pill",
+  "callout",
+  "arrow",
+  "circle",
+  "star",
+]);
+
+function parseElements(rawElements: unknown): SlideCanvasElement[] | undefined {
+  if (!Array.isArray(rawElements)) return undefined;
+  const parsed: SlideCanvasElement[] = [];
+
+  for (let i = 0; i < rawElements.length; i++) {
+    const item = rawElements[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const e = item as Record<string, unknown>;
+    const rawType = str(e["type"]) as SlideElementType;
+    const type: SlideElementType = VALID_EL_TYPES.has(rawType) ? rawType : "card";
+    const rawVariant = str(e["shapeVariant"]) as SlideShapeVariant;
+    const shapeVariant = VALID_SHAPE_VARIANTS.has(rawVariant) ? rawVariant : undefined;
+
+    const xNum = Number(e["x"]);
+    const yNum = Number(e["y"]);
+    const wNum = Number(e["w"]);
+    const hNum = Number(e["h"]);
+    const x = Number.isFinite(xNum) ? Math.min(95, Math.max(0, Math.round(xNum * 10) / 10)) : 8;
+    const y = Number.isFinite(yNum) ? Math.min(95, Math.max(0, Math.round(yNum * 10) / 10)) : 12;
+    const w = Number.isFinite(wNum) ? Math.min(100, Math.max(5, Math.round(wNum * 10) / 10)) : 40;
+    const h = Number.isFinite(hNum) ? Math.min(100, Math.max(5, Math.round(hNum * 10) / 10)) : 22;
+
+    const bgRaw = str(e["bgColor"]);
+    const textRaw = str(e["textColor"]);
+    const borderRaw = str(e["borderColor"]);
+    const fsNum = Number(e["fontSize"]);
+    const fontSize = Number.isFinite(fsNum)
+      ? Math.min(72, Math.max(12, Math.round(fsNum)))
+      : undefined;
+    const alignRaw = str(e["textAlign"]);
+    const textAlign =
+      alignRaw === "left" || alignRaw === "center" || alignRaw === "right" ? alignRaw : undefined;
+
+    let animation: SlideElementAnimation | undefined;
+    if (e["animation"] && typeof e["animation"] === "object" && !Array.isArray(e["animation"])) {
+      const a = e["animation"] as Record<string, unknown>;
+      const aTypeRaw = str(a["type"]) as SlideAnimationType;
+      const aType: SlideAnimationType = VALID_ANIM_TYPES.has(aTypeRaw) ? aTypeRaw : "fade";
+      const dRaw = str(a["direction"]) as SlideFlyDirection;
+      const direction = VALID_FLY_DIRS.has(dRaw) ? dRaw : undefined;
+      const delayNum = Number(a["delay"]);
+      const durNum = Number(a["duration"]);
+      const ordNum = Number(a["order"]);
+      animation = {
+        type: aType,
+        ...(direction ? { direction } : {}),
+        ...(Number.isFinite(delayNum)
+          ? { delay: Math.min(10, Math.max(0, Math.round(delayNum * 100) / 100)) }
+          : {}),
+        ...(Number.isFinite(durNum)
+          ? { duration: Math.min(5, Math.max(0.1, Math.round(durNum * 100) / 100)) }
+          : {}),
+        ...(Number.isFinite(ordNum)
+          ? { order: Math.min(50, Math.max(0, Math.round(ordNum))) }
+          : {}),
+      };
+    }
+
+    let trigger: SlideShapeTrigger | undefined;
+    if (e["trigger"] && typeof e["trigger"] === "object" && !Array.isArray(e["trigger"])) {
+      const t = e["trigger"] as Record<string, unknown>;
+      const targets = strArr(t["targetElementIds"]);
+      const actRaw = str(t["action"]);
+      const action: SlideShapeTrigger["action"] =
+        actRaw === "hide" || actRaw === "toggle" || actRaw === "bounce" ? actRaw : "reveal";
+      if (targets.length > 0) {
+        trigger = {
+          ...(str(t["triggerId"]) ? { triggerId: str(t["triggerId"]) } : {}),
+          targetElementIds: targets,
+          action,
+          ...(str(t["hint"]) ? { hint: str(t["hint"]) } : {}),
+        };
+      }
+    }
+
+    const imageUrl = safeUrlStr(e["imageUrl"]);
+    const audioUrl = safeUrlStr(e["audioUrl"]);
+
+    parsed.push({
+      id: str(e["id"]) || `el_${i + 1}`,
+      type,
+      ...(shapeVariant ? { shapeVariant } : {}),
+      ...(str(e["content"]) ? { content: str(e["content"]) } : {}),
+      ...(imageUrl ? { imageUrl } : {}),
+      ...(str(e["emoji"]) ? { emoji: str(e["emoji"]) } : {}),
+      x,
+      y,
+      w,
+      h,
+      ...(HEX_COLOR_RE.test(bgRaw) ? { bgColor: bgRaw } : {}),
+      ...(HEX_COLOR_RE.test(textRaw) ? { textColor: textRaw } : {}),
+      ...(HEX_COLOR_RE.test(borderRaw) ? { borderColor: borderRaw } : {}),
+      ...(fontSize !== undefined ? { fontSize } : {}),
+      ...(textAlign ? { textAlign } : {}),
+      ...(animation ? { animation } : {}),
+      ...(typeof e["initiallyHidden"] === "boolean"
+        ? { initiallyHidden: e["initiallyHidden"] }
+        : {}),
+      ...(trigger ? { trigger } : {}),
+      ...(audioUrl ? { audioUrl } : {}),
+      ...(str(e["speechText"]) ? { speechText: str(e["speechText"]) } : {}),
+    });
+  }
+
+  return parsed.length > 0 ? parsed : undefined;
+}
 
 function parseTextBoxStyle(raw: unknown): SlideTextBoxStyle | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -873,7 +1082,15 @@ export function validateSlideDeck(
 
     const rawLegacyStage = str(s["legacyStage"]) as LegacySlideStageId;
     const media = parseMedia(s["media"]);
-    const stageIcon = str(s["stageIcon"]) || undefined;
+    const stageIcon = safeUrlStr(s["stageIcon"]);
+    const audioUrl = safeUrlStr(s["audioUrl"]);
+    const teacherPhotoUrl = safeUrlStr(s["teacherPhotoUrl"]);
+    const rawTransition = str(s["transition"]);
+    const transition: SlideTransitionType | undefined =
+      rawTransition === "fade" || rawTransition === "slide" || rawTransition === "zoom"
+        ? rawTransition
+        : undefined;
+    const elements = parseElements(s["elements"]);
     const background = parseBackground(s["background"]);
     const textBoxStyle = parseTextBoxStyle(s["textBoxStyle"]);
 
@@ -888,9 +1105,14 @@ export function validateSlideDeck(
       body: str(s["body"]) || undefined,
       ...(textBoxStyle ? { textBoxStyle } : {}),
       speechText: str(s["speechText"]) || undefined,
+      ...(audioUrl ? { audioUrl } : {}),
+      ...(typeof s["autoPlayAudio"] === "boolean" ? { autoPlayAudio: s["autoPlayAudio"] } : {}),
+      ...(teacherPhotoUrl ? { teacherPhotoUrl } : {}),
+      ...(transition ? { transition } : {}),
+      ...(elements ? { elements } : {}),
       emoji: str(s["emoji"]) || matchedPreset.emoji,
-      ...(stageIcon && !/^(javascript|vbscript):/i.test(stageIcon) ? { stageIcon } : {}),
-      imageUrl: str(s["imageUrl"]) || undefined,
+      ...(stageIcon ? { stageIcon } : {}),
+      imageUrl: safeUrlStr(s["imageUrl"]),
       ...(background ? { background } : {}),
       ...(media ? { media } : {}),
       teacherName: str(s["teacherName"]) || undefined,
@@ -925,7 +1147,8 @@ export function validateSlideDeck(
     return { ok: false, errors };
   }
 
-  const version = Number(obj["version"]) === 2 ? 2 : 1;
+  const rawVersion = Number(obj["version"]);
+  const version: 1 | 2 | 3 = rawVersion === 3 ? 3 : rawVersion === 2 ? 2 : 1;
   const rawPres =
     obj["presentationSettings"] && typeof obj["presentationSettings"] === "object"
       ? (obj["presentationSettings"] as Record<string, unknown>)
@@ -1029,6 +1252,83 @@ export function renumberSlides(slides: SlideItem[]): SlideItem[] {
   });
 }
 
+/**
+ * Computes Bengali display labels for slides, supporting dynamic Slide 9 expansion (৯.১, ৯.২, ...).
+ */
+export function computeSlideDisplayLabels(slides: SlideItem[]): string[] {
+  const practiceCount = slides.filter((s) => s.stage === "practice").length;
+  let mainNum = 0;
+  let practiceBase: number | null = null;
+  let practiceSubIdx = 0;
+
+  return slides.map((s) => {
+    if (practiceCount > 1 && s.stage === "practice") {
+      if (practiceBase === null) {
+        mainNum += 1;
+        practiceBase = mainNum;
+      }
+      practiceSubIdx += 1;
+      return `${toBn(practiceBase)}.${toBn(practiceSubIdx)}`;
+    }
+    mainNum += 1;
+    return toBn(mainNum);
+  });
+}
+
+/**
+ * Inserts an extra Slide 9 practice sub-slide right after existing 'practice' slides.
+ */
+export function insertPracticeSubSlide(
+  deck: LessonSlideDeck,
+  template?: Partial<SlideItem>,
+): { deck: LessonSlideDeck; insertedIndex: number } {
+  const preset = getStagePreset("practice");
+  const subjName = deck.subjectName || deck.lessonMetadata?.subjectName;
+  const existingPracticeCount = deck.slides.filter((s) => s.stage === "practice").length;
+  const lastPracticeIdx = deck.slides.reduce(
+    (acc, sl, idx) => (sl.stage === "practice" ? idx : acc),
+    -1,
+  );
+  const afterTaskIdx = deck.slides.findIndex((sl) => sl.stage === "practice_task");
+  const insertPos =
+    lastPracticeIdx >= 0
+      ? lastPracticeIdx + 1
+      : afterTaskIdx >= 0
+        ? afterTaskIdx + 1
+        : Math.min(8, deck.slides.length);
+
+  const subNo = toBn(existingPracticeCount + 1);
+  const newSlide: SlideItem = {
+    slideNumber: insertPos + 1,
+    stepNumber: 9,
+    stage: "practice",
+    stageLabel: preset.stageLabel,
+    emoji: preset.emoji,
+    stageIcon: getDefaultStageIcon("practice"),
+    transition: "slide",
+    title: template?.title || `অনুশীলন (অতিরিক্ত ধাপ ৯.${subNo})`,
+    subtitle: template?.subtitle || "ক্লিক করে ধাপে ধাপে অনুশীলন ও উত্তর দেখো",
+    body: template?.body || "",
+    speechText: template?.speechText || `অনুশীলন ধাপ ৯.${subNo}`,
+    background: getDefaultStageBackground("practice", subjName),
+    media: { images: [], video: null },
+    ...template,
+  };
+
+  const nextSlides = [
+    ...deck.slides.slice(0, insertPos),
+    newSlide,
+    ...deck.slides.slice(insertPos),
+  ];
+  return {
+    deck: {
+      ...deck,
+      slides: renumberSlides(nextSlides),
+    },
+    insertedIndex: insertPos,
+  };
+}
+
 export function sortSlidesByStageOrder(slides: SlideItem[]): SlideItem[] {
   const sorted = [...slides].sort((a, b) => {
     const sa = getStagePreset(a.stage).stepNumber;
@@ -1057,12 +1357,19 @@ export function mergeIntroSlides(deck: LessonSlideDeck): LessonSlideDeck {
     stageIcon: existingIntro?.stageIcon ?? teacher?.stageIcon ?? getDefaultStageIcon("intro"),
     title: existingIntro?.title ?? "শিক্ষক ও পাঠ পরিচিতি",
     subtitle: existingIntro?.subtitle ?? lesson?.subtitle ?? deck.periodTitle,
+    teacherPhotoUrl:
+      existingIntro?.teacherPhotoUrl ?? teacher?.teacherPhotoUrl ?? DEFAULT_TEACHER_PHOTO,
     teacherName:
       existingIntro?.teacherName ?? teacher?.teacherName ?? deck.lessonMetadata?.teacherName,
     teacherTitle:
       existingIntro?.teacherTitle ?? teacher?.teacherTitle ?? deck.lessonMetadata?.teacherTitle,
     schoolName: existingIntro?.schoolName ?? teacher?.schoolName ?? deck.lessonMetadata?.schoolName,
-    teacherBio: existingIntro?.teacherBio ?? teacher?.teacherBio ?? teacher?.body,
+    teacherBio: normalizeTeacherBio(
+      existingIntro?.teacherBio ?? teacher?.teacherBio ?? teacher?.body,
+      existingIntro?.teacherName ?? teacher?.teacherName ?? deck.lessonMetadata?.teacherName,
+      existingIntro?.teacherTitle ?? teacher?.teacherTitle ?? deck.lessonMetadata?.teacherTitle,
+      existingIntro?.schoolName ?? teacher?.schoolName ?? deck.lessonMetadata?.schoolName,
+    ),
     className: existingIntro?.className ?? lesson?.className ?? deck.className,
     subjectName: existingIntro?.subjectName ?? lesson?.subjectName ?? deck.subjectName,
     chapterName: existingIntro?.chapterName ?? lesson?.chapterName ?? deck.chapterName,
@@ -1238,12 +1545,21 @@ export function createSampleDeck(ctx?: {
 }): LessonSlideDeck {
   const cls = ctx?.className || "প্রথম";
   const subj = ctx?.subjectName || "আমার বাংলা বই";
-  const ch = ctx?.chapterName || "পাঠ ১৯: বর্ণ শিখি: ক খ গ ঘ ঙ";
+  const ch = ctx?.chapterName || DEFAULT_SLIDE2_CHAPTER;
   const pLabel = ctx?.periodLabel || "পিরিয়ড ১";
-  const pTitle = ctx?.periodTitle || "বর্ণ 'ক' চেনা, উচ্চারণ, পড়া ও লেখা";
-  const teacherName = ctx?.teacherName || "শ্রেণি শিক্ষক";
+  const pTitle = ctx?.periodTitle || DEFAULT_SLIDE2_SUBTITLE;
+  const rawTeacherName = (ctx?.teacherName || "").trim();
+  const isDefaultOrLegacyTeacher =
+    !rawTeacherName ||
+    /md\.?\s*mostafa\s*kamal/i.test(rawTeacherName) ||
+    rawTeacherName === "শ্রেণি শিক্ষক" ||
+    rawTeacherName === DEFAULT_TEACHER_NAME;
+  const teacherName = isDefaultOrLegacyTeacher ? DEFAULT_TEACHER_NAME : rawTeacherName;
   const teacherTitle = ctx?.teacherTitle || "সহকারী শিক্ষক";
-  const schoolName = ctx?.schoolName || "সরকারি প্রাথমিক বিদ্যালয়";
+  const schoolName = ctx?.schoolName || "শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা";
+  const teacherBio = isDefaultOrLegacyTeacher
+    ? DEFAULT_TEACHER_BIO
+    : `${teacherName} (${teacherTitle}, ${schoolName})`;
   const tbPage = ctx?.tb || "২৬ পৃষ্ঠা";
   const cleanDeclarationTitle = (ctx?.periodTitle || "ছোটো - বড় তুলনা।")
     .replace(/^আজকের\s*পাঠ\s*(?::|ঃ|-)?\s*/i, "")
@@ -1263,6 +1579,7 @@ export function createSampleDeck(ctx?: {
       stage: "greeting",
       stageLabel: "শুভেচ্ছা ও স্বাগতম",
       emoji: "🌺",
+      transition: "fade",
       title: "সবাইকে শুভেচ্ছা ও স্বাগতম!",
       subtitle: "শুভ সকাল প্রিয় শিক্ষার্থীরা",
       body: "আজকের আনন্দময় পাঠে তোমাদের সবাইকে স্বাগতম। চলো আমরা হাসিমুখে নতুন কিছু শিখি!",
@@ -1272,22 +1589,42 @@ export function createSampleDeck(ctx?: {
     {
       slideNumber: 2,
       stepNumber: 2,
-      stage: "intro",
-      stageLabel: "পরিচিতি (শিক্ষক ও পাঠ পরিচিতি)",
-      emoji: "🪪",
-      title: "পরিচিতি",
-      subtitle: pTitle,
+      stage: "teacher_intro",
+      stageLabel: "শিক্ষক ও পাঠ পরিচিতি",
+      emoji: "👩‍🏫",
+      transition: "slide",
+      title: "শিক্ষক ও পাঠ পরিচিতি",
+      subtitle: DEFAULT_SLIDE2_SUBTITLE,
+      teacherPhotoUrl: DEFAULT_TEACHER_PHOTO,
       teacherName,
       teacherTitle,
       schoolName,
-      teacherBio: "আমি তোমাদের সাথে আজকের ক্লাসটি পরিচালনা করব। সবাই মনোযোগ দিয়ে শুনবে ও বলবে।",
+      teacherBio,
       className: cls,
       subjectName: subj,
       chapterName: ch,
       periodLabel: pLabel,
       textbookPage: tbPage,
-      lessonSummary: `আজকের পিরিয়ডে আমরা ${ch}-এর মূল অংশ সুন্দরভাবে শিখব।`,
-      speechText: `আমি ${teacherName}, ${teacherTitle}, ${schoolName}। আজ আমরা ${cls} শ্রেণির ${subj} বিষয়ের ${ch} (${pLabel}) শিখব।`,
+      lessonSummary: `${DEFAULT_SLIDE2_SUBTITLE}`,
+      speechText: `আমি ${teacherBio}। আজকের পাঠ: ${ch} — ${DEFAULT_SLIDE2_SUBTITLE}।`,
+      media: { images: [], video: null },
+    },
+    {
+      slideNumber: 3,
+      stepNumber: 3,
+      stage: "lesson_intro",
+      stageLabel: "পাঠ পরিচিতি",
+      emoji: "📚",
+      transition: "slide",
+      title: "পাঠ পরিচিতি",
+      subtitle: pTitle,
+      className: cls,
+      subjectName: subj,
+      chapterName: ch,
+      periodLabel: pLabel,
+      textbookPage: tbPage,
+      body: `আজ আমরা ${cls} শ্রেণির ${subj} বিষয়ের “${ch}” অধ্যায় আনন্দের সাথে শিখব।`,
+      speechText: `${cls} শ্রেণি, বিষয় ${subj}, ${ch}, ${pLabel}।`,
       media: { images: [], video: null },
     },
     {
@@ -1296,6 +1633,7 @@ export function createSampleDeck(ctx?: {
       stage: "outcomes",
       stageLabel: "শিখনফল",
       emoji: "🎯",
+      transition: "fade",
       title: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
       subtitle: "পরিমাপযোগ্য শিখনফল (শোনা, বলা, পড়া ও লেখা)",
       outcomes: [
@@ -1538,48 +1876,108 @@ export function createSampleDeck(ctx?: {
   };
 }
 
-export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১৬:৯ ওয়াইডস্ক্রিন প্রেজেন্টেশনের উপযোগী নির্ধারিত ১৬টি ধাপের (Stages) একটি পাঠ উপস্থাপন JSON (version: 2) তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
+export const EXAMPLE_ANIMATED_SLIDE_ELEMENTS: SlideCanvasElement[] = [
+  {
+    id: "el_q_card",
+    type: "card",
+    shapeVariant: "rounded_box",
+    emoji: "❓",
+    content: "ছবিতে কল থেকে কী পড়ছে? ক্লিক করে উত্তর দেখো!",
+    x: 6,
+    y: 10,
+    w: 88,
+    h: 24,
+    bgColor: "#EFF6FF",
+    textColor: "#0F172A",
+    borderColor: "#3B82F6",
+    fontSize: 26,
+    textAlign: "center",
+    animation: { type: "flyIn", direction: "top", duration: 0.45, order: 1 },
+    speechText: "ছবিতে কল থেকে কী পড়ছে? নিচের বোতামে চাপ দিয়ে উত্তর দেখো।",
+  },
+  {
+    id: "el_trigger_btn",
+    type: "button",
+    shapeVariant: "pill",
+    emoji: "👆",
+    content: "উত্তর দেখতে এখানে চাপ দাও",
+    x: 24,
+    y: 42,
+    w: 52,
+    h: 18,
+    bgColor: "#FEF3C7",
+    textColor: "#0F172A",
+    borderColor: "#F59E0B",
+    fontSize: 22,
+    textAlign: "center",
+    animation: { type: "bounce", duration: 0.5, order: 2 },
+    trigger: {
+      triggerId: "trig_answer_1",
+      targetElementIds: ["el_answer_card"],
+      action: "toggle",
+      hint: "উত্তর দেখতে চাপ দাও",
+    },
+    speechText: "উত্তর দেখতে এখানে চাপ দাও",
+  },
+  {
+    id: "el_answer_card",
+    type: "shape",
+    shapeVariant: "callout",
+    emoji: "💧",
+    content: "উত্তর: পানি! ক — কল, কলস, কমলা, কলম।",
+    x: 12,
+    y: 66,
+    w: 76,
+    h: 24,
+    bgColor: "#DCFCE7",
+    textColor: "#0F172A",
+    borderColor: "#16A34A",
+    fontSize: 25,
+    textAlign: "center",
+    initiallyHidden: true,
+    animation: { type: "zoom", duration: 0.4 },
+    speechText: "সঠিক উত্তর: পানি! ক দিয়ে কল, কলস, কমলা, কলম।",
+  },
+];
 
-১৬টি নির্ধারিত Stage ক্রম এবং রিপোজিটরি আইকন ও ব্যাকগ্রাউন্ড নিয়ম:
-১. stage: "greeting" — শুভেচ্ছা ও স্বাগতম (কেন্দ্রে স্বাগতম ছবি ও বার্তা প্রদর্শিত হবে)
-   - stageIcon: "/allicon/people_icons/children_group.webp"
-২–৩ (একত্রে এক স্লাইডে). stage: "intro" — পরিচিতি (বাম পাশে শিক্ষক পরিচিতি: teacherName, teacherTitle, schoolName, teacherBio এবং ডান পাশে পাঠ পরিচিতি: className, subjectName, chapterName, periodLabel, textbookPage, lessonSummary)
-   - অথবা আলাদা চাইলে "teacher_intro" ও "lesson_intro" ব্যবহার করা যাবে
-   - stageIcon: "/allicon/people_icons/teacher.webp"
-৪. stage: "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
-   - stageIcon: "/allicon/slidetitle_icons/icon-learning_outcome.webp"
-৫. stage: "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায় (visuals, questions)
-   - stageIcon: "/allicon/people_icons/thinking_child.webp"
-৬. stage: "declaration" — আজকের পাঠ ঘোষণা (উপরে আলাদা টেক্সট বক্সে "পাঠ শিরোনামঃ-", তার নিচে body-তে মূল পাঠ শিরোনাম বড় রঙিন বক্সে, তার নিচে subtitle-এ "চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!")
-   - stageIcon: "/allicon/slidetitle_icons/icon_lesson_decleration.webp"
-৭. stage: "practice_question" — অনুশীলন — মূল প্রশ্ন (questions) [বাধ্যতামূলক]
-   - stageIcon: "/allicon/mathbook_icon/04_question_map.png"
-৮. stage: "practice_task" — অনুশীলন — কাজ (textbookPage, words/tasks, body) [বাধ্যতামূলক]
-   - stageIcon: "/allicon/people_icons/task_checklist.webp"
-৯. stage: "practice" — অনুশীলন (readingLines, traceTarget, strokeSteps) [বাধ্যতামূলক]
-   - stageIcon: "/allicon/slidetitle_icons/icon_excersize.webp"
-১০. stage: "individual_work" — একক কাজ (questions, traceTarget, body)
-   - stageIcon: "/allicon/slidetitle_icons/icon_indiv_work.webp"
-১১. stage: "pair_work" — জোড়ায় কাজ (visuals, body)
-   - stageIcon: "/allicon/slidetitle_icons/icon_pair_work.webp"
-১২. stage: "group_work" — দলীয় কাজ (groups, targetChar, gridChars)
-   - stageIcon: "/allicon/slidetitle_icons/icon_group_work.webp"
-১৩. stage: "group_presentation" — দলীয় উপস্থাপনা (groups, body)
-   - stageIcon: "/allicon/slidetitle_icons/icon_present_groupwork.webp"
-১৪. stage: "evaluation" — মূল্যায়ন (evaluationPrompt, evaluationOptions: [{label, correct}], traceTarget)
-   - stageIcon: "/allicon/slidetitle_icons/icon_assisment.webp"
-১৫. stage: "homework" — বাড়ির কাজ (homework)
-   - stageIcon: "/allicon/slidetitle_icons/icon_homw_work.webp"
-১৬. stage: "thank_you" — ধন্যবাদ ও সমাপ্তি (কেন্দ্রে ধন্যবাদ ছবি ও সমাপনী বার্তা প্রদর্শিত হবে)
-   - stageIcon: "/allicon/people_icons/graduate.webp"
+export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ্যালয়ের শ্রেণিকক্ষের জন্য ১৬:৯ ওয়াইডস্ক্রিন ও মোবাইল-বান্ধব ইন্টার‍্যাক্টিভ প্রেজেন্টেশনের ১৬টি বাধ্যতামূলক ধাপের (Stages) JSON (version: 2) তৈরি করবে। শুধু বৈধ JSON দাও, অন্য কোনো লেখা নয়।
 
-সকল স্লাইডের ডিফল্ট ব্যাকগ্রাউন্ড:
+১৬টি বাধ্যতামূলক Stage ক্রম:
+১. "greeting" — শুভেচ্ছা ও স্বাগতম
+২. "teacher_intro" — শিক্ষক পরিচিতি (বাম পাশে teacherPhotoUrl + teacherBio, ডান পাশে chapterName ও পাঠ পরিচিতি; subtitle: "আমার পরিচয় - নিজের নাম, শ্রেণি, রোল ও বিদ্যালয় বলা")
+৩. "lesson_intro" — পাঠ পরিচিতি
+৪. "outcomes" — শিখনফল (outcomes: ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
+৫. "warmup" — আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায়
+৬. "declaration" — পাঠ ঘোষণা
+৭. "practice_question" — অনুশীলন — মূল প্রশ্ন [বাধ্যতামূলক]
+৮. "practice_task" — অনুশীলন — কাজ [বাধ্যতামূলক]
+৯. "practice" — অনুশীলন [বাধ্যতামূলক — প্রয়োজনে ৯.১, ৯.২ হিসেবে একাধিক practice স্লাইড দেওয়া যাবে]
+১০. "individual_work" — একক কাজ
+১১. "pair_work" — জোড়ায় কাজ
+১২. "group_work" — দলীয় কাজ
+১৩. "group_presentation" — দলীয় উপস্থাপনা
+১৪. "evaluation" — মূল্যায়ন
+১৫. "homework" — বাড়ির কাজ
+১৬. "thank_you" — ধন্যবাদ ও সমাপ্তি
+
+অ্যানিমেশন, অডিও ও শেপ-ট্রিগার কাঠামো (প্রতিটি স্লাইডে ঐচ্ছিক):
+- "transition": "fade" | "slide" | "zoom"
+- "audioUrl": বাংলা MP3 অডিও ফাইল পাথ বা URL (যেমন: "/audio/slide_2.mp3")
+- "elements": [
+    {
+      "id": "el_1",
+      "type": "card" | "text" | "shape" | "image" | "button",
+      "shapeVariant": "rounded_box" | "pill" | "callout" | "arrow" | "circle" | "star",
+      "content": "দৃশ্যমান বাংলা লেখা",
+      "x": 10, "y": 15, "w": 80, "h": 25,
+      "bgColor": "#FFFBEB", "textColor": "#0F172A", "borderColor": "#F59E0B",
+      "animation": { "type": "fade" | "flyIn" | "zoom" | "bounce", "direction": "left" | "right" | "top" | "bottom", "order": 1, "duration": 0.45 },
+      "initiallyHidden": false,
+      "trigger": { "triggerId": "trig_1", "targetElementIds": ["el_2"], "action": "reveal" | "hide" | "toggle" | "bounce" },
+      "speechText": "ক্লিক করলে যা পড়ে শোনাবে"
+    }
+  ]
+
+সকল স্লাইডের ডিফল্ট ব্যাকগ্রাউন্ড ও হালকা উজ্জ্বল কার্ড নিয়ম:
 "background": { "mode": "auto", "src": "/allicon/slide_background.png", "fit": "cover", "overlayOpacity": 0 }
-
-পাঠের বিষয়বস্তু অনুযায়ী প্রাসঙ্গিক ছবি/ভিজ্যুয়ালে (visuals[].imageUrl বা media.images[].src) নিচের রিপোজিটরি ফোল্ডারের আইকনগুলো ব্যবহার করবে (যখন পাঠের সাথে মিলে):
-- প্রাণী: "/allicon/animal_icons/" (01_giraffe.webp, 02_elephant.webp, 05_deer.webp, 06_monkey.webp, 07_lion.webp, 11_horse.webp, 14_dog.webp, 15_cat.webp, 16_rabbit.webp)
-- পোষা প্রাণী ও প্রকৃতি: "/allicon/pet_icons/" (01_dog.webp, 02_cat.webp, 03_bird.webp, 04_fish.webp, 05_rabbit.webp, 07_turtle.webp, 08_frog.webp, 10_owl.webp, 13_butterfly.webp)
-- মানুষ ও পেশা: "/allicon/people_icons/" (teacher.webp, student.webp, children_group.webp, thinking_child.webp, family.webp, doctor.webp, gardener.webp, scientist.webp, librarian.webp, handshake.webp)
-- ক্রম ও ধাপ / চার্ট: "/allicon/sequence_icons/" ও "/allicon/infographic_shapes/" (circular_process.webp, step_pyramid.webp, puzzle_blocks.webp, progress_bars.webp, pie_chart.webp)
-
-প্রতিটি স্লাইডে slideNumber, stepNumber, stage, stageLabel, title, stageIcon, background, speechText এবং ঐচ্ছিক media: { images: [], video: null } থাকবে। প্রতিটি পাঠের জন্য যেকোনো ধাপে প্রয়োজন হলে একাধিক স্লাইডও দেওয়া যাবে।`;
+কার্ডের bgColor অবশ্যই হালকা উজ্জ্বল (#FFFFFF, #FFFBEB, #F0FDF4, #EFF6FF, #DCFCE7) এবং textColor "#0F172A" রাখবে।`;

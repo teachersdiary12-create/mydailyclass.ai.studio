@@ -69,7 +69,7 @@ export function SlideCanvas({
 
   return (
     <div
-      className={`ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop ${
+      className={`ca-slide-stage rounded-3xl border-2 border-slate-300 shadow-pop max-sm:aspect-auto max-sm:min-h-[420px] ${
         fullscreen ? "max-w-[min(96vw,calc((100vh-7.5rem)*16/9))]! border-primary/50" : ""
       }`}
     >
