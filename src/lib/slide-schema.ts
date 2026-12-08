@@ -1604,7 +1604,7 @@ export function migrateDeckToV2(inputDeck: LessonSlideDeck): LessonSlideDeck {
   };
 }
 
-export function createSampleDeck(ctx?: {
+export type PeriodSyncContext = {
   className?: string | undefined;
   subjectName?: string | undefined;
   chapterName?: string | undefined;
@@ -1614,12 +1614,42 @@ export function createSampleDeck(ctx?: {
   teacherTitle?: string | undefined;
   schoolName?: string | undefined;
   tb?: string | undefined;
-}): LessonSlideDeck {
+  tg?: string | undefined;
+  outcomes?: string | undefined;
+  materials?: string | undefined;
+  methods?: string | undefined;
+  steps?: string[] | undefined;
+};
+
+export function cleanLessonTitle(rawTitle?: string): string {
+  return (rawTitle || "")
+    .replace(/^আজকের\s*পাঠ\s*(?::|ঃ|-)?\s*/i, "")
+    .replace(/^পাঠ\s*শিরোনাম\s*(?::|ঃ|-)*\s*/i, "")
+    .trim();
+}
+
+export function formatDeclarationLessonTitle(rawTitle?: string): string {
+  const cleaned = cleanLessonTitle(rawTitle) || "ছোটো - বড় তুলনা।";
+  return cleaned.endsWith("।") || cleaned.endsWith("!") || cleaned.endsWith("?")
+    ? cleaned
+    : `${cleaned}।`;
+}
+
+export function formatTextbookPageLabel(rawTb?: string): string {
+  const trimmed = (rawTb || "").trim();
+  if (!trimmed || /^(?:TB-?)?N\/A$/i.test(trimmed)) return "";
+  const stripped = trimmed.replace(/^TB\s*[-:]\s*/i, "").trim();
+  if (!stripped || /^N\/A$/i.test(stripped)) return "";
+  if (stripped.includes("পৃষ্ঠা") || /page/i.test(stripped)) return stripped;
+  return `${stripped} পৃষ্ঠা`;
+}
+
+export function createSampleDeck(ctx?: PeriodSyncContext): LessonSlideDeck {
   const cls = ctx?.className || "প্রথম";
   const subj = ctx?.subjectName || "আমার বাংলা বই";
   const ch = ctx?.chapterName || DEFAULT_SLIDE2_CHAPTER;
   const pLabel = ctx?.periodLabel || "পিরিয়ড ১";
-  const pTitle = ctx?.periodTitle || DEFAULT_SLIDE2_SUBTITLE;
+  const pTitle = cleanLessonTitle(ctx?.periodTitle) || DEFAULT_SLIDE2_SUBTITLE;
   const rawTeacherName = (ctx?.teacherName || "").trim();
   const isDefaultOrLegacyTeacher =
     !rawTeacherName ||
@@ -1632,17 +1662,33 @@ export function createSampleDeck(ctx?: {
   const teacherBio = isDefaultOrLegacyTeacher
     ? DEFAULT_TEACHER_BIO
     : `${teacherName} (${teacherTitle}, ${schoolName})`;
-  const tbPage = ctx?.tb || "২৬ পৃষ্ঠা";
-  const cleanDeclarationTitle = (ctx?.periodTitle || "ছোটো - বড় তুলনা।")
-    .replace(/^আজকের\s*পাঠ\s*(?::|ঃ|-)?\s*/i, "")
-    .replace(/^পাঠ\s*শিরোনাম\s*(?::|ঃ|-)*\s*/i, "")
-    .trim();
-  const formattedDeclarationTitle =
-    cleanDeclarationTitle.endsWith("।") ||
-    cleanDeclarationTitle.endsWith("!") ||
-    cleanDeclarationTitle.endsWith("?")
-      ? cleanDeclarationTitle
-      : `${cleanDeclarationTitle}।`;
+  const formattedTb = formatTextbookPageLabel(ctx?.tb);
+  const tbPage = formattedTb || (ctx?.tb === undefined ? "২৬ পৃষ্ঠা" : "");
+  const formattedDeclarationTitle = formatDeclarationLessonTitle(
+    ctx?.periodTitle || "ছোটো - বড় তুলনা।",
+  );
+
+  const rawOutcomes = ctx?.outcomes
+    ? ctx.outcomes
+        .split(/\s*_\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  const sampleOutcomes =
+    rawOutcomes.length > 0
+      ? rawOutcomes
+      : [
+          "শোনা: বাক্য ও শব্দে ব্যবহৃত মূল ধ্বনি মনোযোগ দিয়ে শুনে শনাক্ত করতে পারবে।",
+          "বলা: ছবি দেখে প্রমিত উচ্চারণে বর্ণ ও নতুন শব্দ স্পষ্টভাবে বলতে পারবে।",
+          "পড়া: পাঠ্যবইয়ের বর্ণ ও শব্দ চিনে শুদ্ধভাবে পড়তে পারবে।",
+          "লেখা: সঠিক প্রবাহে মাত্রাসহ বর্ণটি সুন্দরভাবে লিখতে পারবে।",
+        ];
+
+  const warmupBody =
+    ctx?.steps && ctx.steps.length > 0 && ctx.steps[0]
+      ? ctx.steps[0]
+      : "ছবিগুলো দেখো এবং বাস্তব অভিজ্ঞতা থেকে নিজেদের মধ্যে আলোচনা করো।";
+  const warmupSpeech = `আজকের পাঠের প্রস্তুতি: ${warmupBody}`;
 
   const slides: SlideItem[] = [
     {
@@ -1693,13 +1739,8 @@ export function createSampleDeck(ctx?: {
       transition: "fade",
       title: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
       subtitle: "পরিমাপযোগ্য শিখনফল (শোনা, বলা, পড়া ও লেখা)",
-      outcomes: [
-        "শোনা: বাক্য ও শব্দে ব্যবহৃত মূল ধ্বনি মনোযোগ দিয়ে শুনে শনাক্ত করতে পারবে।",
-        "বলা: ছবি দেখে প্রমিত উচ্চারণে বর্ণ ও নতুন শব্দ স্পষ্টভাবে বলতে পারবে।",
-        "পড়া: পাঠ্যবইয়ের বর্ণ ও শব্দ চিনে শুদ্ধভাবে পড়তে পারবে।",
-        "লেখা: সঠিক প্রবাহে মাত্রাসহ বর্ণটি সুন্দরভাবে লিখতে পারবে।",
-      ],
-      speechText: "এই পাঠ শেষে শিক্ষার্থীরা শোনা, বলা, পড়া ও লেখার চারটি দক্ষতা অর্জন করবে।",
+      outcomes: sampleOutcomes,
+      speechText: "এই পাঠ শেষে শিক্ষার্থীরা নির্দিষ্ট শিখনফলগুলো অর্জন করবে।",
       media: { images: [], video: null },
     },
     {
@@ -1709,16 +1750,19 @@ export function createSampleDeck(ctx?: {
       stageLabel: "আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায়",
       emoji: "🖼️",
       title: "ছবি দেখি ও বাস্তব অভিজ্ঞতা থেকে বলি",
-      subtitle: "বলো তো ছবিগুলোতে কী কী দেখা যাচ্ছে?",
+      subtitle: ctx?.materials
+        ? `প্রয়োজনীয় উপকরণ: ${ctx.materials}`
+        : "বলো তো ছবিগুলোতে কী কী দেখা যাচ্ছে?",
+      body: warmupBody,
       visuals: [
-        { emoji: "🚰", label: "কল", caption: "কল থেকে পানি পড়ে" },
-        { emoji: "🍿", label: "খই", caption: "বাটিতে মুড়মুড়ে খই" },
+        { emoji: "🌟", label: "বাস্তব পর্যায়", caption: ctx?.materials || "পাঠ-সংশ্লিষ্ট উপকরণ" },
       ],
       questions: [
-        "তোমাদের বাড়িতে কি কল আছে? কল দিয়ে কী কাজ করা হয়?",
-        "‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
+        "আজকের পাঠের বিষয়ের সাথে তোমার বাস্তব অভিজ্ঞতার কী মিল পাও?",
+        "এই বিষয়ে তোমার কী মনে হয়?",
       ],
-      speechText: "ছবিগুলো দেখো—কল এবং খই। বলো তো ‘কল’ বলতে গেলে প্রথমে কোন ধ্বনি শোনা যায়?",
+      speechText: warmupSpeech,
+      videoSearchHint: `${ch} ${pTitle} শিশুতোষ পাঠ`,
       media: { images: [], video: null },
     },
     {
@@ -2037,3 +2081,387 @@ export const SLIDE_AI_PROMPT = `তুমি প্রাথমিক বিদ�
 সকল স্লাইডের ডিফল্ট ব্যাকগ্রাউন্ড ও হালকা উজ্জ্বল কার্ড নিয়ম:
 "background": { "mode": "auto", "src": "/allicon/slide_background.png", "fit": "cover", "overlayOpacity": 0 }
 কার্ডের bgColor অবশ্যই হালকা উজ্জ্বল (#FFFFFF, #FFFBEB, #F0FDF4, #EFF6FF, #DCFCE7) এবং textColor "#0F172A" রাখবে।`;
+
+/**
+ * Synchronizes Slides 1-5 default metadata (Greeting, Teacher+Lesson Intro, Declaration, and deck root metadata)
+ * with the currently selected Class / Subject / Chapter / Period.
+ */
+export function syncDeckWithPeriodMetadata(
+  deck: LessonSlideDeck | null,
+  ctx?: PeriodSyncContext,
+): LessonSlideDeck {
+  const sample = createSampleDeck(ctx);
+  if (!deck || !Array.isArray(deck.slides) || deck.slides.length === 0) {
+    return sample;
+  }
+
+  const cleanedLessonTitle =
+    cleanLessonTitle(ctx?.periodTitle) || deck.periodTitle || sample.periodTitle;
+  const formattedDeclTitle = formatDeclarationLessonTitle(
+    ctx?.periodTitle || cleanedLessonTitle || "আজকের পাঠ",
+  );
+  const formattedTb = formatTextbookPageLabel(ctx?.tb);
+  const sampleByStage = new Map(sample.slides.map((s) => [s.stage, s] as const));
+
+  const nextSlides = deck.slides.map((sl) => {
+    if (sl.stage === "greeting") {
+      const def = sampleByStage.get("greeting")!;
+      return {
+        ...def,
+        ...sl,
+        title: sl.title || def.title,
+        subtitle: sl.subtitle || def.subtitle,
+        body: sl.body || def.body,
+        speechText: sl.speechText || def.speechText,
+        stageIcon: sl.stageIcon ?? def.stageIcon,
+        background: getDefaultStageBackground("greeting", sample.subjectName),
+      };
+    }
+
+    if (sl.stage === "teacher_intro" || sl.stage === "intro") {
+      const def = sampleByStage.get("teacher_intro")!;
+      return {
+        ...def,
+        ...sl,
+        teacherPhotoUrl: sl.teacherPhotoUrl || def.teacherPhotoUrl,
+        teacherName: sl.teacherName || def.teacherName,
+        teacherTitle: sl.teacherTitle || def.teacherTitle,
+        schoolName: sl.schoolName || def.schoolName,
+        teacherBadge: sl.teacherBadge || def.teacherBadge,
+        teacherDistrict: sl.teacherDistrict || def.teacherDistrict,
+        teacherPhone: sl.teacherPhone || def.teacherPhone,
+        teacherBio: normalizeTeacherBio(
+          sl.teacherBio,
+          sl.teacherName || def.teacherName,
+          sl.teacherTitle || def.teacherTitle,
+          sl.schoolName || def.schoolName,
+        ),
+        className: ctx?.className || sl.className || def.className,
+        subjectName: ctx?.subjectName || sl.subjectName || def.subjectName,
+        chapterName: ctx?.chapterName || sl.chapterName || def.chapterName,
+        periodLabel: ctx?.periodLabel || sl.periodLabel || def.periodLabel,
+        textbookPage: formattedTb || sl.textbookPage || def.textbookPage,
+        subtitle: cleanedLessonTitle || sl.subtitle || def.subtitle,
+        lessonSummary: cleanedLessonTitle || sl.lessonSummary || def.lessonSummary,
+        speechText: `আমি ${sl.teacherName || def.teacherName}। আজকের পাঠ: ${ctx?.chapterName || def.chapterName} — ${cleanedLessonTitle}।`,
+        background: getDefaultStageBackground(sl.stage, sample.subjectName),
+      };
+    }
+
+    if (sl.stage === "outcomes") {
+      const def = sampleByStage.get("outcomes")!;
+      const rawOutcomes = ctx?.outcomes
+        ? ctx.outcomes
+            .split(/\s*_\s*/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+      return {
+        ...def,
+        ...sl,
+        outcomes: rawOutcomes.length > 0 ? rawOutcomes : sl.outcomes || def.outcomes,
+        background: getDefaultStageBackground("outcomes", sample.subjectName),
+      };
+    }
+
+    if (sl.stage === "warmup") {
+      const def = sampleByStage.get("warmup")!;
+      const warmupBody =
+        ctx?.steps && ctx.steps.length > 0 && ctx.steps[0] ? ctx.steps[0] : sl.body || def.body;
+      return {
+        ...def,
+        ...sl,
+        subtitle: ctx?.materials ? `প্রয়োজনীয় উপকরণ: ${ctx.materials}` : sl.subtitle || def.subtitle,
+        body: warmupBody,
+        speechText: `আজকের পাঠের প্রস্তুতি: ${warmupBody}`,
+        background: getDefaultStageBackground("warmup", sample.subjectName),
+      };
+    }
+
+    if (sl.stage === "declaration") {
+      const def = sampleByStage.get("declaration")!;
+      return {
+        ...def,
+        ...sl,
+        title: sl.title || def.title,
+        subtitle: sl.subtitle || def.subtitle,
+        body: ctx?.periodTitle ? formattedDeclTitle : sl.body || formattedDeclTitle,
+        textBoxStyle: sl.textBoxStyle ?? def.textBoxStyle,
+        speechText: `পাঠ শিরোনাম: ${ctx?.periodTitle ? formattedDeclTitle : sl.body || formattedDeclTitle} চলো সবাই মিলে আনন্দের সাথে আজকের পাঠটি শিখি!`,
+        background: getDefaultStageBackground("declaration", sample.subjectName),
+      };
+    }
+
+    return sl;
+  });
+
+  // Guarantee Slides 1-5 & 15 exist if missing from a partial deck
+  const presentStages = new Set<string>(nextSlides.map((s) => s.stage));
+  if (presentStages.has("intro")) presentStages.add("teacher_intro");
+  for (const coreStage of [
+    "greeting",
+    "teacher_intro",
+    "outcomes",
+    "warmup",
+    "declaration",
+    "thank_you",
+  ] as const) {
+    if (!presentStages.has(coreStage)) {
+      const def = sampleByStage.get(coreStage);
+      if (def) nextSlides.push(def);
+    }
+  }
+
+  return {
+    ...deck,
+    title: sample.title,
+    className: ctx?.className || deck.className || sample.className,
+    subjectName: ctx?.subjectName || deck.subjectName || sample.subjectName,
+    chapterName: ctx?.chapterName || deck.chapterName || sample.chapterName,
+    periodLabel: ctx?.periodLabel || deck.periodLabel || sample.periodLabel,
+    periodTitle: cleanedLessonTitle || deck.periodTitle,
+    lessonMetadata: {
+      ...deck.lessonMetadata,
+      className: ctx?.className || deck.lessonMetadata?.className || sample.className,
+      subjectName: ctx?.subjectName || deck.lessonMetadata?.subjectName || sample.subjectName,
+      chapterName: ctx?.chapterName || deck.lessonMetadata?.chapterName || sample.chapterName,
+      periodLabel: ctx?.periodLabel || deck.lessonMetadata?.periodLabel || sample.periodLabel,
+      periodTitle: cleanedLessonTitle || deck.lessonMetadata?.periodTitle,
+      teacherName:
+        ctx?.teacherName || deck.lessonMetadata?.teacherName || sample.lessonMetadata?.teacherName,
+      teacherTitle:
+        ctx?.teacherTitle ||
+        deck.lessonMetadata?.teacherTitle ||
+        sample.lessonMetadata?.teacherTitle,
+      schoolName:
+        ctx?.schoolName || deck.lessonMetadata?.schoolName || sample.lessonMetadata?.schoolName,
+    },
+    slides: sortSlidesByStageOrder(nextSlides),
+  };
+}
+
+/**
+ * Checks whether a raw JSON string looks like a partial / remaining-slides payload
+ * (e.g. a bare array `[...]`, `{ stages: [...] }`, missing root `title`, or missing Slides 1-2).
+ */
+export function isPartialSlidesInput(rawText: string): boolean {
+  const cleaned = rawText
+    .trim()
+    .replace(/^\s*```(?:json)?/i, "")
+    .replace(/```\s*$/, "")
+    .trim();
+  if (!cleaned) return false;
+  try {
+    const parsed = JSON.parse(cleaned) as unknown;
+    if (Array.isArray(parsed)) return true;
+    if (!parsed || typeof parsed !== "object") return false;
+    const obj = parsed as Record<string, unknown>;
+    if (Array.isArray(obj["stages"]) && !Array.isArray(obj["slides"])) return true;
+    if (!str(obj["title"]) && Array.isArray(obj["slides"])) return true;
+    if (Array.isArray(obj["slides"])) {
+      const stages = new Set(
+        (obj["slides"] as unknown[])
+          .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+          .map((x) => str(x["stage"])),
+      );
+      if (!stages.has("greeting") && !stages.has("teacher_intro") && !stages.has("intro")) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Accepts partial or remaining-slides JSON (`[...]`, `{ stages: [...] }`, `{ slides: [...] }`, or full deck JSON)
+ * and merges them cleanly onto `baseDeck` while keeping synced Slides 1, 2, 5, and default Slide 15 intact.
+ */
+export function mergeRemainingSlidesJson(
+  input: unknown,
+  baseDeck: LessonSlideDeck,
+  options?: { preserveSyncedDefaults?: boolean },
+):
+  | { ok: true; deck: LessonSlideDeck; mergedCount: number; replacedStages: string[] }
+  | { ok: false; errors: string[] } {
+  let raw: unknown = input;
+  if (typeof input === "string") {
+    const cleaned = input
+      .trim()
+      .replace(/^\s*```(?:json)?/i, "")
+      .replace(/```\s*$/, "")
+      .trim();
+    if (!cleaned) {
+      return { ok: false, errors: ["কোড ফাঁকা — অনুগ্রহ করে স্লাইডের JSON কোড দিন।"] };
+    }
+    try {
+      raw = JSON.parse(cleaned);
+    } catch {
+      return {
+        ok: false,
+        errors: ['JSON সঠিক নয় — কমা (,), কোটেশন (") বা ব্র্যাকেট পরীক্ষা করুন।'],
+      };
+    }
+  }
+
+  let candidateSlides: unknown[] | null = null;
+  let rootMeta: Record<string, unknown> = {};
+  if (Array.isArray(raw)) {
+    candidateSlides = raw;
+  } else if (raw && typeof raw === "object") {
+    const obj = raw as Record<string, unknown>;
+    rootMeta = obj;
+    if (Array.isArray(obj["slides"])) {
+      candidateSlides = obj["slides"] as unknown[];
+    } else if (Array.isArray(obj["stages"])) {
+      candidateSlides = obj["stages"] as unknown[];
+    }
+  }
+
+  if (!candidateSlides || candidateSlides.length === 0) {
+    return {
+      ok: false,
+      errors: [
+        'স্লাইডের তালিকা পাওয়া যায়নি — `[ ... ]`, `{ "slides": [ ... ] }` অথবা `{ "stages": [ ... ] }` আকারে বৈধ JSON দিন।',
+      ],
+    };
+  }
+
+  const normalizedWrapper = {
+    version: Number(rootMeta["version"]) === 3 ? 3 : 2,
+    title: str(rootMeta["title"]) || baseDeck.title,
+    className: str(rootMeta["className"]) || baseDeck.className,
+    subjectName: str(rootMeta["subjectName"]) || baseDeck.subjectName,
+    chapterName: str(rootMeta["chapterName"]) || baseDeck.chapterName,
+    periodLabel: str(rootMeta["periodLabel"]) || baseDeck.periodLabel,
+    periodTitle: str(rootMeta["periodTitle"]) || baseDeck.periodTitle,
+    slides: candidateSlides,
+  };
+
+  const validated = validateSlideDeck(normalizedWrapper);
+  if (!validated.ok) {
+    return { ok: false, errors: validated.errors };
+  }
+
+  const preserveSynced = options?.preserveSyncedDefaults !== false;
+  const incomingByStage = new Map<string, SlideItem[]>();
+  for (const sl of validated.deck.slides) {
+    if (
+      preserveSynced &&
+      (sl.stage === "greeting" || sl.stage === "teacher_intro" || sl.stage === "intro")
+    ) {
+      continue;
+    }
+    const existing = incomingByStage.get(sl.stage) ?? [];
+    existing.push(sl);
+    incomingByStage.set(sl.stage, existing);
+  }
+
+  const replacedStages = Array.from(incomingByStage.keys());
+  const usedStages = new Set<string>();
+  const mergedSlides: SlideItem[] = [];
+
+  for (const baseSl of baseDeck.slides) {
+    const stageKey = baseSl.stage === "intro" ? "teacher_intro" : baseSl.stage;
+    const incomingList = incomingByStage.get(baseSl.stage) ?? incomingByStage.get(stageKey);
+    if (incomingList && incomingList.length > 0 && !usedStages.has(baseSl.stage)) {
+      usedStages.add(baseSl.stage);
+      if (baseSl.stage === "declaration" && preserveSynced) {
+        const inc = incomingList[0]!;
+        mergedSlides.push({
+          ...baseSl,
+          ...inc,
+          body: baseSl.body || inc.body,
+          textBoxStyle: inc.textBoxStyle ?? baseSl.textBoxStyle,
+          speechText: inc.speechText || baseSl.speechText,
+          background: inc.background ?? baseSl.background,
+          stageIcon: inc.stageIcon ?? baseSl.stageIcon,
+        });
+      } else {
+        for (const inc of incomingList) {
+          mergedSlides.push({
+            ...inc,
+            stageIcon: inc.stageIcon ?? baseSl.stageIcon ?? getDefaultStageIcon(inc.stage),
+            background:
+              inc.background ?? getDefaultStageBackground(inc.stage, baseDeck.subjectName),
+          });
+        }
+      }
+    } else if (!usedStages.has(baseSl.stage)) {
+      mergedSlides.push(baseSl);
+    }
+  }
+
+  // Append any remaining incoming slides whose stage was not yet in baseDeck
+  for (const [st, list] of incomingByStage.entries()) {
+    if (usedStages.has(st)) continue;
+    for (const inc of list) {
+      mergedSlides.push({
+        ...inc,
+        stageIcon: inc.stageIcon ?? getDefaultStageIcon(inc.stage),
+        background: inc.background ?? getDefaultStageBackground(inc.stage, baseDeck.subjectName),
+      });
+    }
+  }
+
+  const finalSlides = sortSlidesByStageOrder(mergedSlides);
+  return {
+    ok: true,
+    deck: {
+      ...baseDeck,
+      version: validated.deck.version === 3 ? 3 : 2,
+      slides: finalSlides,
+    },
+    mergedCount: candidateSlides.length,
+    replacedStages,
+  };
+}
+
+/**
+ * Generates a period-synced AI prompt specifically for building the remaining slides
+ * (Slides 3-4 & 6-14, while keeping synced Slides 1, 2, 5, and 15 intact).
+ */
+export function buildRemainingSlidesAiPrompt(ctx: PeriodSyncContext): string {
+  const cls = ctx.className || "প্রথম";
+  const subj = ctx.subjectName || "আমার বাংলা বই";
+  const ch = ctx.chapterName || DEFAULT_SLIDE2_CHAPTER;
+  const per = ctx.periodLabel || "পিরিয়ড ১";
+  const lessonTitle = cleanLessonTitle(ctx.periodTitle) || ch;
+  const tb = formatTextbookPageLabel(ctx.tb) || ctx.tb || "নির্দিষ্ট পৃষ্ঠা";
+  const tg = (ctx.tg || "").trim();
+
+  return `তুমি বাংলাদেশ প্রাথমিক বিদ্যালয়ের (NCTB) অভিজ্ঞ কারিকুলাম বিশেষজ্ঞ। নিচের পাঠের মেটাডাটা অনুযায়ী ১৬:৯ ওয়াইডস্ক্রিন প্রেজেন্টেশনের **বাকি স্লাইডগুলোর JSON কোড** তৈরি করো।
+
+পাঠের সিঙ্ককৃত মেটাডাটা:
+- শ্রেণি: ${cls}
+- বিষয়: ${subj}
+- অধ্যায়/ইউনিট: ${ch}
+- পিরিয়ড: ${per}
+- আজকের পাঠ শিরোনাম: ${lessonTitle}
+- পাঠ্যবই পৃষ্ঠা: ${tb}${tg ? `\n- শিক্ষক সহায়িকা (TG): ${tg}` : ""}
+
+সিস্টেমে আগে থেকেই যা সিঙ্ক করা আছে (এগুলো তৈরি করার দরকার নেই):
+✓ স্লাইড ১ ("greeting"): শুভেচ্ছা ও স্বাগতম (ডিফল্ট)
+✓ স্লাইড ২ ("teacher_intro"): শিক্ষক ও পাঠ পরিচিতি (শিক্ষক তথ্য + উপরের মেটাডাটা)
+✓ স্লাইড ৫ ("declaration"): পাঠ ঘোষণা ("${formatDeclarationLessonTitle(lessonTitle)}")
+✓ স্লাইড ১৫ ("thank_you"): ধন্যবাদ ও সমাপ্তি (ডিফল্ট)
+
+তোমাকে যা তৈরি করতে হবে (নিচের stage নাম হুবহু ব্যবহার করে { "slides": [ ... ] } JSON দাও):
+৩. "outcomes" — এই পাঠের উপযোগী ৩–৪টি পরিমাপযোগ্য শিখনফল ("outcomes": ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
+৪. "warmup" — আবেগ সৃষ্টি / বাস্তব পর্যায় ("visuals": ৩টি কার্ড {emoji, label, caption}, "questions": ২–৩টি মৌখিক প্রশ্ন, "videoSearchHint": YouTube সার্চ বাক্য)
+৬. "practice_question" — অনুশীলন — মূল প্রশ্ন ("questions": [...], "body": "...")
+৭. "practice_task" — অনুশীলন — হাতে-কলমে কাজ ("textbookPage": "${tb}", "words" বা "body", "questions")
+৮. "practice" — অনুশীলন (প্রয়োজনে একাধিক "practice" স্লাইড দিতে পারো — যেমন ৮.১, ৮.২ হিসেবে; "readingLines", "traceTarget", "strokeSteps" বা "elements" অ্যানিমেশন/ট্রিগারসহ)
+৯. "individual_work" — একক কাজ ("questions", "body", প্রয়োজনে "traceTarget")
+১০. "pair_work" — জোড়ায় কাজ ("visuals", "body")
+১১. "group_work" — দলীয় কাজ ("groups": ২–৩টি দল {name, emoji, instruction}, প্রয়োজনে "targetChar" ও "gridChars")
+১২. "group_presentation" — দলীয় উপস্থাপনা ("groups", "body")
+১৩. "evaluation" — মূল্যায়ন ("evaluationPrompt", "evaluationOptions": [{label, correct: true/false}])
+১৪. "homework" — বাড়ির কাজ ("homework")
+
+জরুরি নিয়ম:
+1. শুধু বৈধ JSON (অবজেক্ট { "slides": [ ... ] } আকারে) উত্তর দাও, অন্য কোনো ব্যাখ্যা নয়।
+2. প্রতিটি স্লাইডে অবশ্যই "stage", "title", "subtitle", "body", এবং "speechText" রাখবে।
+3. লেখা সংক্ষিপ্ত, শিশু-বান্ধব ও ১৬:৯ নন-স্ক্রলিং ফ্রেমের উপযোগী রাখবে; কোনো elements দিলে bgColor হালকা উজ্জ্বল (#FFFFFF, #FFFBEB, #F0FDF4, #EFF6FF) ও textColor "#0F172A" রাখবে।`;
+}

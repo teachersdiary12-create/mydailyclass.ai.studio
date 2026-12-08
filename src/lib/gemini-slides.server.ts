@@ -11,6 +11,7 @@ type AiGenerateRequestBody = {
   periodLabel?: string;
   lessonTitle?: string;
   textbookPage?: string;
+  textbookGuide?: string;
   outcomes?: string[];
   stage?: SlideStage16Id;
 };
@@ -66,6 +67,7 @@ function buildLessonContextPrompt(body: AiGenerateRequestBody): string {
   const per = body.periodLabel?.trim() || "পিরিয়ড ১";
   const lesson = body.lessonTitle?.trim() || ch;
   const tb = body.textbookPage?.trim() || "প্রাসঙ্গিক পৃষ্ঠা";
+  const tg = body.textbookGuide?.trim();
   const outcomesText =
     Array.isArray(body.outcomes) && body.outcomes.length > 0
       ? body.outcomes.map((o, i) => `  ${i + 1}. ${o}`).join("\n")
@@ -77,7 +79,7 @@ function buildLessonContextPrompt(body: AiGenerateRequestBody): string {
 - অধ্যায়/পাঠ: ${ch}
 - পিরিয়ড: ${per}
 - আজকের পাঠ শিরোনাম: ${lesson}
-- পাঠ্যবই পৃষ্ঠা: ${tb}
+- পাঠ্যবই পৃষ্ঠা: ${tb}${tg ? `\n- শিক্ষক সহায়িকা (TG): ${tg}` : ""}
 - নির্ধারিত শিখনফল:
 ${outcomesText}`;
 }

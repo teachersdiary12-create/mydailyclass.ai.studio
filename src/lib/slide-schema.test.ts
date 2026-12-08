@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildRemainingSlidesAiPrompt,
+  cleanLessonTitle,
   computeSlideDisplayLabels,
   createSampleDeck,
   DEFAULT_SLIDE2_SUBTITLE,
   DEFAULT_TEACHER_BIO,
   DEFAULT_TEACHER_PHOTO,
   EXAMPLE_ANIMATED_SLIDE_ELEMENTS,
+  formatTextbookPageLabel,
   getDefaultStageBackground,
   getDefaultStageIcon,
   insertPracticeSubSlide,
+  isPartialSlidesInput,
   mergeIntroSlides,
+  mergeRemainingSlidesJson,
   migrateDeckToV2,
   normalizeTeacherBio,
   parseDeclarationDisplay,
   SLIDE_STAGES_16,
+  syncDeckWithPeriodMetadata,
   validateDeckStages,
   validateSlideDeck,
 } from "./slide-schema";
@@ -490,6 +496,109 @@ describe("slide-schema v2 (15 pedagogical stages) & v1 compatibility", () => {
       expect(sl.elements?.[0]?.y).toBe(0);
       expect(sl.elements?.[0]?.w).toBe(100);
       expect(sl.elements?.[0]?.h).toBe(5);
+    }
+  });
+
+  it("syncs Slides 1-5 metadata on period switch, prepares remaining-slides AI prompt, and merges partial JSON cleanly", () => {
+    expect(cleanLessonTitle("পাঠ শিরোনামঃ-ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা")).toBe(
+      "ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা",
+    );
+    expect(formatTextbookPageLabel("TB-৬০-৭০")).toBe("৬০-৭০ পৃষ্ঠা");
+    expect(formatTextbookPageLabel("TB-N/A")).toBe("");
+
+    const initial = syncDeckWithPeriodMetadata(null, {
+      className: "প্রথম",
+      subjectName: "আমার বাংলা বই",
+      chapterName: "পাঠ ১৯: বর্ণ শিখি: ক খ গ ঘ ঙ",
+      periodLabel: "পিরিয়ড 40",
+      periodTitle: "পাঠ শিরোনামঃ-ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা",
+      tb: "TB-৬০-৭০",
+      tg: "TG-৬০-৭৩",
+    });
+
+    expect(initial.slides).toHaveLength(15);
+    expect(initial.slides[1]?.textbookPage).toBe("৬০-৭০ পৃষ্ঠা");
+    expect(initial.slides[1]?.subtitle).toBe("ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা");
+    expect(initial.slides[4]?.body).toBe("ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা।");
+
+    // Switching to another period updates Slide 2 & Slide 5 while keeping Slides 6-14 intact
+    const switched = syncDeckWithPeriodMetadata(initial, {
+      className: "প্রথম",
+      subjectName: "আমার বাংলা বই",
+      chapterName: "পাঠ ১৯: বর্ণ শিখি: ক খ গ ঘ ঙ",
+      periodLabel: "পিরিয়ড 41",
+      periodTitle: "পাঠ শিরোনামঃ-খ বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা",
+      tb: "TB-৬১",
+    });
+    expect(switched.periodLabel).toBe("পিরিয়ড 41");
+    expect(switched.slides[1]?.periodLabel).toBe("পিরিয়ড 41");
+    expect(switched.slides[1]?.textbookPage).toBe("৬১ পৃষ্ঠা");
+    expect(switched.slides[4]?.body).toBe("খ বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা।");
+
+    const promptText = buildRemainingSlidesAiPrompt({
+      className: "প্রথম",
+      subjectName: "আমার বাংলা বই",
+      chapterName: "পাঠ ১৯",
+      periodLabel: "পিরিয়ড 41",
+      periodTitle: "পাঠ শিরোনামঃ-খ বর্ণ চেনা",
+      tb: "TB-৬১",
+      tg: "TG-৬২",
+    });
+    expect(promptText).toContain("পিরিয়ড 41");
+    expect(promptText).toContain("৬১ পৃষ্ঠা");
+    expect(promptText).toContain("TG-৬২");
+    expect(promptText).toContain('"outcomes"');
+    expect(promptText).toContain('"evaluation"');
+
+    // Partial JSON (bare array without Slides 1-2 or root title) merges onto synced Slides 1-5
+    const partialJson = JSON.stringify([
+      {
+        stage: "outcomes",
+        title: "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে",
+        outcomes: ["শোনা: ‘খ’ ধ্বনি চিনবে।", "বলা: ‘খ’ দিয়ে শব্দ বলবে।"],
+      },
+      {
+        stage: "practice",
+        title: "অনুশীলন ৮.১ — ছবি ও শব্দ",
+        readingLines: ["খ — খই, খরগোশ।"],
+      },
+      {
+        stage: "practice",
+        title: "অনুশীলন ৮.২ — বর্ণ লেখা",
+        traceTarget: "খ",
+      },
+      {
+        stage: "evaluation",
+        title: "মূল্যায়ন",
+        evaluationPrompt: "নিচের কোন শব্দে ‘খ’ আছে?",
+        evaluationOptions: [
+          { label: "খরগোশ", correct: true },
+          { label: "কলম", correct: false },
+        ],
+      },
+    ]);
+
+    expect(isPartialSlidesInput(partialJson)).toBe(true);
+    expect(isPartialSlidesInput(JSON.stringify(switched))).toBe(false);
+
+    const merged = mergeRemainingSlidesJson(partialJson, switched, {
+      preserveSyncedDefaults: true,
+    });
+    expect(merged.ok).toBe(true);
+    if (merged.ok) {
+      expect(merged.deck.slides).toHaveLength(16); // includes 2 practice slides 8.1 & 8.2
+      expect(merged.deck.slides[0]?.stage).toBe("greeting");
+      expect(merged.deck.slides[1]?.periodLabel).toBe("পিরিয়ড 41");
+      expect(merged.deck.slides[2]?.outcomes).toEqual([
+        "শোনা: ‘খ’ ধ্বনি চিনবে।",
+        "বলা: ‘খ’ দিয়ে শব্দ বলবে।",
+      ]);
+      expect(merged.deck.slides[4]?.body).toBe("খ বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা।");
+      const labels = computeSlideDisplayLabels(merged.deck.slides);
+      expect(labels[7]).toBe("৮.১");
+      expect(labels[8]).toBe("৮.২");
+      expect(merged.deck.slides[8]?.traceTarget).toBe("খ");
+      expect(merged.deck.slides[15]?.stage).toBe("thank_you");
     }
   });
 });

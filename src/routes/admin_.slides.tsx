@@ -37,6 +37,8 @@ import {
 } from "@/lib/chapter-units";
 import { loadPeriods, type Period } from "@/lib/periods";
 import {
+  buildRemainingSlidesAiPrompt,
+  cleanLessonTitle,
   computeSlideDisplayLabels,
   createSampleDeck,
   DEFAULT_DECLARATION_TEXTBOX_STYLE,
@@ -48,10 +50,13 @@ import {
   DEFAULT_TEACHER_SCHOOL_SHORT,
   DEFAULT_TEACHER_TITLE,
   DEFAULT_TEACHER_WHATSAPP,
+  formatTextbookPageLabel,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
   insertPracticeSubSlide,
+  isPartialSlidesInput,
+  mergeRemainingSlidesJson,
   migrateDeckToV2,
   parseDeclarationDisplay,
   renumberSlides,
@@ -60,10 +65,12 @@ import {
   SLIDE_STAGES_16,
   SLIDE_TEXTBOX_COLOR_PRESETS,
   sortSlidesByStageOrder,
+  syncDeckWithPeriodMetadata,
   validateDeckStages,
   validateSlideDeck,
   type CombinedIntroStageId,
   type LessonSlideDeck,
+  type PeriodSyncContext,
   type SlideItem,
   type SlideStage16Id,
   type SlideStageId,
@@ -157,12 +164,18 @@ function SlidesAdminPage() {
   const [overflowMsg, setOverflowMsg] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; lines: string[] } | null>(null);
   const [rows, setRows] = useState<LessonSlideRecord[]>([]);
+  const [rowsLoaded, setRowsLoaded] = useState(false);
+  const [periodsLoadedKey, setPeriodsLoadedKey] = useState("");
+  const [showPreparedPrompt, setShowPreparedPrompt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [teacherFullName, setTeacherFullName] = useState<string>("");
   const [historyList, setHistoryList] = useState<VersionSnapshot[]>([]);
   const codeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const lastSyncedSelectionRef = useRef<string>("");
+  const hydratedFromDbKeyRef = useRef<string>("");
+  const hasManualEditRef = useRef(false);
 
   const activeUnit = resolveChapterUnit(c, s, k, u);
   const subjectUnits = useMemo(() => getSubjectChapterUnits(c, s), [c, s]);
@@ -178,9 +191,15 @@ function SlidesAdminPage() {
   }, [search.c, search.s, search.k, search.u, search.p]);
 
   useEffect(() => {
+    let cancelled = false;
     loadPeriods(chapterKey).then((list) => {
+      if (cancelled) return;
       setPeriods(list);
+      setPeriodsLoadedKey(chapterKey);
     });
+    return () => {
+      cancelled = true;
+    };
   }, [chapterKey]);
 
   useEffect(() => {
@@ -232,6 +251,7 @@ function SlidesAdminPage() {
   const loadRows = useCallback(async () => {
     const data = await fetchAllSlideRows();
     setRows(data);
+    setRowsLoaded(true);
   }, []);
 
   useEffect(() => {
@@ -269,6 +289,103 @@ function SlidesAdminPage() {
     () => rows.find((r) => r.chapter_key === chapterKey && r.period_index === pIdx),
     [rows, chapterKey, pIdx],
   );
+
+  const effectiveTeacherName =
+    teacherFullName &&
+    !/md\.?\s*mostafa\s*kamal/i.test(teacherFullName) &&
+    teacherFullName !== "শ্রেণি শিক্ষক"
+      ? teacherFullName
+      : undefined;
+
+  const periodSyncContext = useMemo<PeriodSyncContext>(
+    () => ({
+      className: cls?.name ?? "প্রথম",
+      subjectName: subj?.name ?? "আমার বাংলা বই",
+      chapterName,
+      periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
+      periodTitle: currentPeriod?.title ?? chapterName,
+      teacherName: effectiveTeacherName,
+      tb: currentPeriod?.tb || undefined,
+      tg: currentPeriod?.tg || undefined,
+      outcomes: currentPeriod?.outcomes || undefined,
+      materials: currentPeriod?.materials || undefined,
+      methods: currentPeriod?.methods || undefined,
+      steps: currentPeriod?.steps || undefined,
+    }),
+    [
+      cls?.name,
+      subj?.name,
+      chapterName,
+      currentPeriod?.label,
+      currentPeriod?.title,
+      currentPeriod?.tb,
+      currentPeriod?.tg,
+      currentPeriod?.outcomes,
+      currentPeriod?.materials,
+      currentPeriod?.methods,
+      currentPeriod?.steps,
+      pIdx,
+      effectiveTeacherName,
+    ],
+  );
+
+  const preparedRemainingPrompt = useMemo(
+    () => buildRemainingSlidesAiPrompt(periodSyncContext),
+    [periodSyncContext],
+  );
+
+  // Automatically load saved deck OR sync default Slides 1-5 whenever Class/Subject/Chapter/Period changes
+  useEffect(() => {
+    if (loading || !isStaff(roles)) return;
+    if (periodsLoadedKey !== chapterKey) return;
+
+    const selectionKey = `${chapterKey}::${pIdx}`;
+    const selectionChanged = lastSyncedSelectionRef.current !== selectionKey;
+
+    if (selectionChanged) {
+      lastSyncedSelectionRef.current = selectionKey;
+      hasManualEditRef.current = false;
+
+      if (existingRow) {
+        hydratedFromDbKeyRef.current = selectionKey;
+        setText(
+          existingRow.deck ? JSON.stringify(existingRow.deck, null, 2) : existingRow.slide_url,
+        );
+        setPublished(existingRow.published);
+        setActiveSlideIdx(0);
+        setMsg(null);
+      } else {
+        hydratedFromDbKeyRef.current = "";
+        const syncedStarter = syncDeckWithPeriodMetadata(null, periodSyncContext);
+        setText(JSON.stringify(syncedStarter, null, 2));
+        setPublished(true);
+        setActiveSlideIdx(0);
+        setMsg(null);
+      }
+      return;
+    }
+
+    if (
+      rowsLoaded &&
+      existingRow &&
+      hydratedFromDbKeyRef.current !== selectionKey &&
+      !hasManualEditRef.current
+    ) {
+      hydratedFromDbKeyRef.current = selectionKey;
+      setText(existingRow.deck ? JSON.stringify(existingRow.deck, null, 2) : existingRow.slide_url);
+      setPublished(existingRow.published);
+      setActiveSlideIdx(0);
+    }
+  }, [
+    loading,
+    roles,
+    periodsLoadedKey,
+    chapterKey,
+    pIdx,
+    existingRow,
+    rowsLoaded,
+    periodSyncContext,
+  ]);
 
   const parsedValidation = useMemo(() => {
     if (!text.trim()) return null;
@@ -321,27 +438,25 @@ function SlidesAdminPage() {
     );
   }
 
-  const effectiveTeacherName =
-    teacherFullName &&
-    !/md\.?\s*mostafa\s*kamal/i.test(teacherFullName) &&
-    teacherFullName !== "শ্রেণি শিক্ষক"
-      ? teacherFullName
-      : undefined;
-
   const updateDeck = (nextDeck: LessonSlideDeck) => {
+    hasManualEditRef.current = true;
     setText(JSON.stringify(nextDeck, null, 2));
   };
 
-  const loadSample = () => {
-    const deck = createSampleDeck({
-      className: cls?.name ?? "প্রথম",
-      subjectName: subj?.name ?? "আমার বাংলা বই",
-      chapterName,
-      periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
-      periodTitle: currentPeriod?.title ?? chapterName,
-      teacherName: effectiveTeacherName,
-      tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
+  const syncSlides1To5Now = () => {
+    const synced = syncDeckWithPeriodMetadata(previewDeck, periodSyncContext);
+    updateDeck(synced);
+    setShowPreview(true);
+    setMsg({
+      ok: true,
+      lines: [
+        "শ্রেণি, বিষয়, অধ্যায় ও পিরিয়ডের মেটাডাটা অনুযায়ী স্লাইড ১–৫ (শুভেচ্ছা, শিক্ষক ও পাঠ পরিচিতি, পাঠ ঘোষণা) সফলভাবে সিঙ্ক হয়েছে ✓",
+      ],
     });
+  };
+
+  const loadSample = () => {
+    const deck = createSampleDeck(periodSyncContext);
     updateDeck(deck);
     setActiveSlideIdx(0);
     setMsg({
@@ -357,30 +472,21 @@ function SlidesAdminPage() {
     setAiBusy(true);
     setMsg(null);
     try {
-      const baseDeck =
-        previewDeck ??
-        createSampleDeck({
-          className: cls?.name ?? "প্রথম",
-          subjectName: subj?.name ?? "আমার বাংলা বই",
-          chapterName,
-          periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
-          periodTitle: currentPeriod?.title ?? chapterName,
-          teacherName: effectiveTeacherName,
-          tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
-        });
-
+      const baseDeck = syncDeckWithPeriodMetadata(previewDeck, periodSyncContext);
       const outcomesSlide = baseDeck.slides.find((sl) => sl.stage === "outcomes");
       const res = await fetch("/api/slides/ai-generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: "full_deck",
-          className: cls?.name ?? baseDeck.className,
-          subjectName: subj?.name ?? baseDeck.subjectName,
+          className: periodSyncContext.className,
+          subjectName: periodSyncContext.subjectName,
           chapterName,
-          periodLabel: currentPeriod?.label ?? baseDeck.periodLabel,
-          lessonTitle: currentPeriod?.title ?? baseDeck.periodTitle ?? chapterName,
-          textbookPage: currentPeriod?.tb,
+          periodLabel: periodSyncContext.periodLabel,
+          lessonTitle:
+            cleanLessonTitle(currentPeriod?.title) || baseDeck.periodTitle || chapterName,
+          textbookPage: formatTextbookPageLabel(currentPeriod?.tb) || currentPeriod?.tb,
+          textbookGuide: currentPeriod?.tg,
           outcomes: outcomesSlide?.outcomes ?? [],
         }),
       });
@@ -407,11 +513,24 @@ function SlidesAdminPage() {
       }
 
       const mergedSlides = baseDeck.slides.map((sl) => {
-        if (sl.stage === "greeting" || sl.stage === "teacher_intro" || sl.stage === "thank_you") {
+        if (
+          sl.stage === "greeting" ||
+          sl.stage === "teacher_intro" ||
+          sl.stage === "intro" ||
+          sl.stage === "thank_you"
+        ) {
           return sl;
         }
         const gen = generatedByStage.get(sl.stage);
         if (!gen) return sl;
+        if (sl.stage === "declaration") {
+          return {
+            ...sl,
+            subtitle: gen.subtitle || sl.subtitle,
+            body: sl.body || gen.body,
+            speechText: sl.speechText || gen.speechText,
+          };
+        }
         return {
           ...sl,
           title: gen.title || sl.title,
@@ -436,7 +555,7 @@ function SlidesAdminPage() {
       setMsg({
         ok: true,
         lines: [
-          "✨ Gemini AI দিয়ে পাঠের সকল মূল ধাপের (৩–১৪) নির্দেশনা, শিখনফল ও অনুশীলন সফলভাবে তৈরি হয়েছে!",
+          "✨ স্লাইড ১, ২ ও ৫-এর মেটাডাটা সিঙ্ক রেখে Gemini AI দিয়ে বাকি ধাপগুলোর (শিখনফল, আবেগ সৃষ্টি ও অনুশীলন ৩–১৪) নির্দেশনা সফলভাবে তৈরি হয়েছে!",
         ],
       });
     } catch {
@@ -765,9 +884,19 @@ function SlidesAdminPage() {
   };
 
   const copyPrompt = () => {
-    const ctxHeader = `শ্রেণি: ${cls?.name ?? ""}\nবিষয়: ${subj?.name ?? ""}\nঅধ্যায়: ${chapterName}\nপিরিয়ড: ${currentPeriod?.label ?? ""} — ${currentPeriod?.title ?? ""}\nপাঠ্যবই পৃষ্ঠা: ${currentPeriod?.tb || "নির্দিষ্ট পৃষ্ঠা"}\n\n`;
+    const ctxHeader = `শ্রেণি: ${cls?.name ?? ""}\nবিষয়: ${subj?.name ?? ""}\nঅধ্যায়: ${chapterName}\nপিরিয়ড: ${currentPeriod?.label ?? ""} — ${cleanLessonTitle(currentPeriod?.title)}\nপাঠ্যবই পৃষ্ঠা: ${formatTextbookPageLabel(currentPeriod?.tb) || currentPeriod?.tb || "নির্দিষ্ট পৃষ্ঠা"}\n\n`;
     void navigator.clipboard.writeText(ctxHeader + SLIDE_AI_PROMPT);
-    setMsg({ ok: true, lines: ["এই পিরিয়ডের তথ্যসহ ১৫-ধাপের AI প্রম্পট কপি হয়েছে ✓"] });
+    setMsg({ ok: true, lines: ["এই পিরিয়ডের তথ্যসহ পূর্ণাঙ্গ ১৫-ধাপের AI প্রম্পট কপি হয়েছে ✓"] });
+  };
+
+  const copyRemainingSlidesPrompt = () => {
+    void navigator.clipboard.writeText(preparedRemainingPrompt);
+    setMsg({
+      ok: true,
+      lines: [
+        "স্লাইড ১, ২ ও ৫-এর সিঙ্ককৃত তথ্যসহ বাকি স্লাইড (৩–৪ ও ৬–১৪) বিল্ড করার AI প্রম্পট কপি হয়েছে ✓ — যেকোনো AI থেকে প্রাপ্ত JSON নিচে পেস্ট বা ফাইল আপলোড করুন।",
+      ],
+    });
   };
 
   const openSupportedCodeInput = () => {
@@ -779,15 +908,7 @@ function SlidesAdminPage() {
   };
 
   const copySupportedSampleJson = () => {
-    const deck = createSampleDeck({
-      className: cls?.name ?? "প্রথম",
-      subjectName: subj?.name ?? "আমার বাংলা বই",
-      chapterName,
-      periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
-      periodTitle: currentPeriod?.title ?? chapterName,
-      teacherName: effectiveTeacherName,
-      tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
-    });
+    const deck = createSampleDeck(periodSyncContext);
     void navigator.clipboard.writeText(JSON.stringify(deck, null, 2));
     setMsg({
       ok: true,
@@ -797,21 +918,49 @@ function SlidesAdminPage() {
     });
   };
 
+  const mergeRemainingCodeIntoDeck = (rawJsonInput?: string, sourceLabel?: string) => {
+    const payload = rawJsonInput ?? text;
+    const baseDeck = syncDeckWithPeriodMetadata(previewDeck, periodSyncContext);
+    const merged = mergeRemainingSlidesJson(payload, baseDeck, { preserveSyncedDefaults: true });
+    if (!merged.ok) {
+      setMsg({ ok: false, lines: merged.errors });
+      return false;
+    }
+    if (text.trim()) recordHistorySnapshot("বাকি স্লাইড মার্জের আগে", text);
+    updateDeck(merged.deck);
+    setActiveSlideIdx(0);
+    setShowPreview(true);
+    setMsg({
+      ok: true,
+      lines: [
+        `${sourceLabel ? `“${sourceLabel}” থেকে ` : ""}বাকি ${toBn(merged.mergedCount)}টি স্লাইড বর্তমান পিরিয়ডের স্লাইড ১–৫-এর সাথে সফলভাবে মার্জ ও সিঙ্ক হয়েছে ✓ — মোট ${toBn(merged.deck.slides.length)}টি স্লাইড।`,
+      ],
+    });
+    return true;
+  };
+
   const handleJsonFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const content = await file.text();
-      setText(content);
+      hasManualEditRef.current = true;
       setTab("code");
+      if (isPartialSlidesInput(content)) {
+        mergeRemainingCodeIntoDeck(content, file.name);
+        return;
+      }
+      setText(content);
       const v = validateSlideDeck(content);
       if (v.ok) {
+        const synced = syncDeckWithPeriodMetadata(v.deck, periodSyncContext);
+        updateDeck(synced);
         setActiveSlideIdx(0);
         setShowPreview(true);
         setMsg({
           ok: true,
           lines: [
-            `“${file.name}” সফলভাবে লোড ও যাচাই হয়েছে ✓ — মোট ${toBn(v.deck.slides.length)}টি স্লাইড।`,
+            `“${file.name}” সফলভাবে লোড, যাচাই ও বর্তমান পিরিয়ডের সাথে সিঙ্ক হয়েছে ✓ — মোট ${toBn(synced.slides.length)}টি স্লাইড।`,
           ],
         });
       } else {
@@ -825,6 +974,12 @@ function SlidesAdminPage() {
   };
 
   const validateAndOpenVisual = () => {
+    if (isPartialSlidesInput(text)) {
+      if (mergeRemainingCodeIntoDeck(text)) {
+        setTab("form");
+      }
+      return;
+    }
     const v = checkCode();
     if (v.ok) {
       setActiveSlideIdx(0);
@@ -948,62 +1103,86 @@ function SlidesAdminPage() {
         </div>
 
         {currentPeriod && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/60 p-3 text-sm">
-            <div className="space-y-0.5">
-              <p className="font-bold">
-                {currentPeriod.label}: {currentPeriod.title}
-              </p>
-              {(currentPeriod.tb || currentPeriod.tg) && (
-                <p className="text-xs text-muted-foreground">
-                  {[
-                    currentPeriod.tb && `📘 পাঠ্যবই: ${currentPeriod.tb}`,
-                    currentPeriod.tg && `📗 শিক্ষক সহায়িকা: ${currentPeriod.tg}`,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+          <div className="space-y-3 rounded-xl bg-muted/60 p-3.5 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <p className="font-bold">
+                  {currentPeriod.label}:{" "}
+                  {cleanLessonTitle(currentPeriod.title) || currentPeriod.title}
                 </p>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {historyList.length > 0 && (
-                <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs">
-                  <History className="h-3.5 w-3.5 text-primary" />
-                  <select
-                    aria-label="সংস্করণ ইতিহাস পুনরুদ্ধার"
-                    defaultValue=""
-                    onChange={(e) => {
-                      const snap = historyList.find((h) => h.id === e.target.value);
-                      if (snap) {
-                        setText(snap.json);
-                        setMsg({
-                          ok: true,
-                          lines: [
-                            `ইতিহাস থেকে “${snap.label} (${snap.savedAt})” পুনরুদ্ধার করা হয়েছে।`,
-                          ],
-                        });
-                      }
-                      e.target.value = "";
-                    }}
-                    className="bg-transparent text-xs font-bold focus:outline-none"
+                {(currentPeriod.tb || currentPeriod.tg) && (
+                  <p className="text-xs text-muted-foreground">
+                    {[
+                      formatTextbookPageLabel(currentPeriod.tb) &&
+                        `📘 পাঠ্যবই: ${formatTextbookPageLabel(currentPeriod.tb)}`,
+                      currentPeriod.tg && `📗 শিক্ষক সহায়িকা: ${currentPeriod.tg}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {historyList.length > 0 && (
+                  <div className="inline-flex items-center gap-1 rounded-full border border-border bg-background px-2.5 py-1 text-xs">
+                    <History className="h-3.5 w-3.5 text-primary" />
+                    <select
+                      aria-label="সংস্করণ ইতিহাস পুনরুদ্ধার"
+                      defaultValue=""
+                      onChange={(e) => {
+                        const snap = historyList.find((h) => h.id === e.target.value);
+                        if (snap) {
+                          hasManualEditRef.current = true;
+                          setText(snap.json);
+                          setMsg({
+                            ok: true,
+                            lines: [
+                              `ইতিহাস থেকে “${snap.label} (${snap.savedAt})” পুনরুদ্ধার করা হয়েছে।`,
+                            ],
+                          });
+                        }
+                        e.target.value = "";
+                      }}
+                      className="bg-transparent text-xs font-bold focus:outline-none"
+                    >
+                      <option value="">ইতিহাস ({toBn(historyList.length)})…</option>
+                      {historyList.map((h) => (
+                        <option key={h.id} value={h.id}>
+                          {h.savedAt} — {h.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {existingRow && (
+                  <button
+                    type="button"
+                    onClick={() => loadExistingIntoEditor(existingRow)}
+                    className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary"
                   >
-                    <option value="">ইতিহাস ({toBn(historyList.length)})…</option>
-                    {historyList.map((h) => (
-                      <option key={h.id} value={h.id}>
-                        {h.savedAt} — {h.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {existingRow && (
-                <button
-                  type="button"
-                  onClick={() => loadExistingIntoEditor(existingRow)}
-                  className="rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary"
-                >
-                  সংরক্ষিত স্লাইড এডিটরে আনুন ↺
-                </button>
-              )}
+                    সংরক্ষিত স্লাইড এডিটরে আনুন ↺
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Slides 1-5 Metadata Sync Overview */}
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2.5 text-[11px] font-bold">
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-900">
+                ✓ ১. শুভেচ্ছা (ডিফল্ট সিঙ্ক)
+              </span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-900">
+                ✓ ২. শিক্ষক ও পাঠ পরিচিতি (মেটাডাটা সিঙ্ক)
+              </span>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                ৩. শিখনফল (ডিফল্ট · AI/JSON-এ পাঠভিত্তিক)
+              </span>
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900">
+                ৪. আবেগ সৃষ্টি (ডিফল্ট · AI/JSON-এ পাঠভিত্তিক)
+              </span>
+              <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-emerald-900">
+                ✓ ৫. পাঠ ঘোষণা (মেটাডাটা থেকে সিঙ্ক)
+              </span>
             </div>
           </div>
         )}
@@ -1048,10 +1227,10 @@ function SlidesAdminPage() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={loadSample}
-            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-bold text-accent-foreground shadow-pop sm:text-sm"
+            onClick={syncSlides1To5Now}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-emerald-500/40 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-900 transition hover:bg-emerald-100 sm:text-sm"
           >
-            <Sparkles className="h-4 w-4" /> ১৫ ধাপের নমুনা স্লাইড লোড করুন
+            🔄 স্লাইড ১–৫ মেটাডাটা সিঙ্ক
           </button>
           <button
             type="button"
@@ -1064,10 +1243,31 @@ function SlidesAdminPage() {
           </button>
           <button
             type="button"
+            onClick={copyRemainingSlidesPrompt}
+            className="rounded-full bg-secondary px-4 py-2 text-xs font-bold text-secondary-foreground shadow-pop sm:text-sm"
+          >
+            📋 বাকি স্লাইডের AI প্রম্পট কপি
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowPreparedPrompt((prev) => !prev)}
+            className="rounded-full border border-border bg-background px-3.5 py-2 text-xs font-bold text-foreground hover:border-primary sm:text-sm"
+          >
+            {showPreparedPrompt ? "প্রম্পট লুকান ▲" : "👁️ প্রস্তুত AI প্রম্পট দেখুন ▼"}
+          </button>
+          <button
+            type="button"
             onClick={openSupportedCodeInput}
             className="inline-flex items-center gap-1.5 rounded-full border-2 border-primary/40 bg-primary/10 px-4 py-2 text-xs font-bold text-primary transition hover:bg-primary/20 sm:text-sm"
           >
-            <FileCode2 className="h-4 w-4" /> 📥 প্রস্তুতকৃত সাপোর্টেড কোড ইনপুট করুন
+            <FileCode2 className="h-4 w-4" /> 📥 বাকি/পূর্ণাঙ্গ JSON ইনপুট
+          </button>
+          <button
+            type="button"
+            onClick={loadSample}
+            className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-2 text-xs font-bold text-accent-foreground shadow-pop sm:text-sm"
+          >
+            <Sparkles className="h-4 w-4" /> ডিফল্ট টেমপ্লেট রিসেট
           </button>
           {previewDeck &&
             (previewDeck.version === 1 || (stageCoverage?.missingStages.length ?? 0) > 0) && (
@@ -1091,11 +1291,38 @@ function SlidesAdminPage() {
           <button
             type="button"
             onClick={copyPrompt}
-            className="rounded-full bg-secondary px-4 py-2 text-xs font-bold text-secondary-foreground shadow-pop sm:text-sm"
+            className="rounded-full bg-muted px-3.5 py-2 text-xs font-bold text-foreground hover:bg-muted/80 sm:text-sm"
           >
-            📋 ১৫-ধাপ AI প্রম্পট কপি
+            📋 ১৫-ধাপ পূর্ণ প্রম্পট কপি
           </button>
         </div>
+
+        {/* Collapsible Period-Synced AI Prompt Preview Box */}
+        {showPreparedPrompt && (
+          <div className="space-y-2 rounded-2xl border-2 border-primary/30 bg-primary/5 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-extrabold text-primary sm:text-sm">
+                  🤖 বাকি স্লাইড (৩–৪ ও ৬–১৪) বিল্ড করার প্রস্তুতকৃত AI প্রম্পট
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  বর্তমান শ্রেণি, বিষয়, অধ্যায় ও পিরিয়ড সিঙ্ক করা আছে — কপি করে যেকোনো AI থেকে পাওয়া
+                  JSON নিচে পেস্ট বা ফাইল আপলোড করলেই স্লাইড ১–৫-এর সাথে মার্জ হয়ে যাবে।
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={copyRemainingSlidesPrompt}
+                className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
+              >
+                <Copy className="h-3.5 w-3.5" /> প্রম্পট কপি করুন
+              </button>
+            </div>
+            <pre className="max-h-56 overflow-auto rounded-xl border border-border bg-background p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-foreground">
+              {preparedRemainingPrompt}
+            </pre>
+          </div>
+        )}
 
         {/* 15-Stage Pedagogical Coverage Checklist */}
         {previewDeck && stageCoverage && (
@@ -1168,11 +1395,12 @@ function SlidesAdminPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-primary/25 bg-primary/5 p-3">
               <div className="space-y-0.5">
                 <p className="text-xs font-extrabold text-primary sm:text-sm">
-                  প্রস্তুতকৃত সাপোর্টেড স্লাইড JSON কোড ইনপুট করুন (v1 / v2 / v3)
+                  বাকি স্লাইড অথবা পূর্ণাঙ্গ স্লাইডের JSON কোড ইনপুট করুন (v1 / v2 / v3)
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  নিচের বক্সে সরাসরি সাপোর্টেড JSON কোড পেস্ট করুন অথবা কম্পিউটার থেকে `.json` ফাইল আপলোড
-                  করুন।
+                  বাকি স্লাইডের আংশিক JSON (`&#123; "slides": [...] &#125;` বা `[...]`) পেস্ট বা
+                  `.json` ফাইল আপলোড করলেই বর্তমান পিরিয়ডের স্লাইড ১–৫-এর সাথে স্বয়ংক্রিয়ভাবে মার্জ ও
+                  সিঙ্ক হয়ে যাবে।
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1198,9 +1426,12 @@ function SlidesAdminPage() {
             <textarea
               ref={codeTextareaRef}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                hasManualEditRef.current = true;
+                setText(e.target.value);
+              }}
               rows={18}
-              placeholder="এখানে প্রস্তুতকৃত ১৫ ধাপের সাপোর্টেড স্লাইড JSON কোড পেস্ট করুন অথবা উপরে '.json ফাইল আপলোড' / '১৫ ধাপের নমুনা স্লাইড লোড করুন' বোতামে চাপ দিন…"
+              placeholder='এখানে বাকি স্লাইডের JSON ({ "slides": [...] } / [...]) অথবা পূর্ণাঙ্গ ১৫ ধাপের JSON কোড পেস্ট করুন, কিংবা উপরে ".json ফাইল আপলোড" করুন…'
               className="w-full rounded-xl border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed focus:border-primary focus:outline-none"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -1214,6 +1445,18 @@ function SlidesAdminPage() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  if (mergeRemainingCodeIntoDeck(text)) {
+                    setTab("form");
+                  }
+                }}
+                disabled={!text.trim()}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-600/40 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                🧩 বাকি স্লাইড মার্জ করুন (১–৫ সিঙ্ক রেখে)
+              </button>
+              <button
+                type="button"
                 onClick={formatJson}
                 disabled={!text.trim()}
                 className="rounded-full bg-muted px-3 py-1.5 text-xs font-bold disabled:opacity-50"
@@ -1223,6 +1466,7 @@ function SlidesAdminPage() {
               <button
                 type="button"
                 onClick={() => {
+                  hasManualEditRef.current = true;
                   setText("");
                   setMsg(null);
                 }}
