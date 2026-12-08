@@ -58,7 +58,6 @@ NS = {
 MANDATORY_STAGES_16: List[Tuple[str, str, str, str]] = [
     ("greeting", "শুভেচ্ছা ও স্বাগতম", "🌺", "সবাইকে শুভেচ্ছা ও স্বাগতম!"),
     ("teacher_intro", "শিক্ষক ও পাঠ পরিচিতি", "👩‍🏫", "শিক্ষক ও পাঠ পরিচিতি"),
-    ("lesson_intro", "পাঠ পরিচিতি", "📚", "পাঠ পরিচিতি"),
     ("outcomes", "শিখনফল", "🎯", "এই পাঠ শেষে শিক্ষার্থীরা যা শিখবে"),
     ("warmup", "আবেগ সৃষ্টি / শিখন পরিবেশ সৃষ্টি / বাস্তব পর্যায়", "🖼️", "আবেগ সৃষ্টি ও বাস্তব অভিজ্ঞতা"),
     ("declaration", "পাঠ ঘোষণা", "📢", "আজকের পাঠ ঘোষণা"),
@@ -77,7 +76,6 @@ MANDATORY_STAGES_16: List[Tuple[str, str, str, str]] = [
 STAGE_ICON_DEFAULTS: Dict[str, str] = {
     "greeting": "/allicon/people_icons/children_group.webp",
     "teacher_intro": "/allicon/people_icons/teacher.webp",
-    "lesson_intro": "/allicon/slidetitle_icons/icon-lesson-introduction.webp",
     "outcomes": "/allicon/slidetitle_icons/icon-learning_outcome.webp",
     "warmup": "/allicon/people_icons/thinking_child.webp",
     "declaration": "/allicon/slidetitle_icons/icon_lesson_decleration.webp",
@@ -93,6 +91,12 @@ STAGE_ICON_DEFAULTS: Dict[str, str] = {
     "thank_you": "/allicon/people_icons/graduate.webp",
 }
 
+DEFAULT_TEACHER_NAME = "মোঃ মোস্তফা কামাল"
+DEFAULT_TEACHER_TITLE = "সহকারী শিক্ষক"
+DEFAULT_TEACHER_SCHOOL = "সরকারি প্রাথমিক বিদ্যালয়"
+DEFAULT_TEACHER_BADGE = "আই সি টি অ্যাম্বাসেডর"
+DEFAULT_TEACHER_DISTRICT = "সাতক্ষীরা সদর, সাতক্ষীরা ।"
+DEFAULT_TEACHER_WHATSAPP = "01719850874"
 DEFAULT_TEACHER_BIO = (
     "মোঃ মোস্তফা কামাল (সহকারী শিক্ষক, শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, "
     "সাতক্ষীরা | আইসিটি অ্যাম্বাসেডর, সাতক্ষীরা সদর)"
@@ -246,12 +250,11 @@ def extract_font_size(shape: Any) -> Optional[int]:
 
 
 def guess_stage_for_index(idx: int, total_slides: int, title_text: str) -> Tuple[str, int]:
-    """Maps a slide cleanly onto one of the 16 mandatory stages."""
+    """Maps a slide cleanly onto one of the 15 sequential stages (Slide 3 removed)."""
     t = title_text.lower()
     keyword_map = [
         ("greeting", ["শুভেচ্ছা", "স্বাগতম", "welcome", "greeting"]),
-        ("teacher_intro", ["শিক্ষক পরিচিতি", "teacher"]),
-        ("lesson_intro", ["পাঠ পরিচিতি", "lesson intro"]),
+        ("teacher_intro", ["শিক্ষক পরিচিতি", "পাঠ পরিচিতি", "teacher", "lesson intro"]),
         ("outcomes", ["শিখনফল", "learning outcome"]),
         ("warmup", ["আবেগ", "বাস্তব", "warmup"]),
         ("declaration", ["পাঠ ঘোষণা", "declaration"]),
@@ -270,13 +273,14 @@ def guess_stage_for_index(idx: int, total_slides: int, title_text: str) -> Tuple
             step = next(i + 1 for i, item in enumerate(MANDATORY_STAGES_16) if item[0] == st)
             return st, step
 
-    if total_slides > 16 and 8 <= idx <= 8 + (total_slides - 16):
-        return "practice", 9
-    if total_slides > 16 and idx > 8 + (total_slides - 16):
-        mapped_idx = min(15, idx - (total_slides - 16))
+    total_stages = len(MANDATORY_STAGES_16)
+    if total_slides > total_stages and 7 <= idx <= 7 + (total_slides - total_stages):
+        return "practice", 8
+    if total_slides > total_stages and idx > 7 + (total_slides - total_stages):
+        mapped_idx = min(total_stages - 1, idx - (total_slides - total_stages))
         return MANDATORY_STAGES_16[mapped_idx][0], mapped_idx + 1
 
-    clamped = min(15, idx)
+    clamped = min(total_stages - 1, idx)
     return MANDATORY_STAGES_16[clamped][0], clamped + 1
 
 
@@ -426,7 +430,7 @@ def convert_pptx_to_json(
         slide_title = raw_texts[0].splitlines()[0][:80] if raw_texts else f"স্লাইড {s_idx + 1}"
         stage, step_num = guess_stage_for_index(s_idx, total_raw, slide_title)
         stage_meta = next(
-            (m for m in MANDATORY_STAGES_16 if m[0] == stage), MANDATORY_STAGES_16[8]
+            (m for m in MANDATORY_STAGES_16 if m[0] == stage), MANDATORY_STAGES_16[7]
         )
 
         slide_dict: Dict[str, Any] = {
@@ -447,11 +451,18 @@ def convert_pptx_to_json(
             },
             "media": {"images": [], "video": None},
         }
-        if elements:
+        if elements and stage != "teacher_intro":
             slide_dict["elements"] = elements
         if stage == "teacher_intro":
+            slide_dict["title"] = "শিক্ষক ও পাঠ পরিচিতি"
             slide_dict["subtitle"] = DEFAULT_SLIDE2_SUBTITLE
             slide_dict["teacherPhotoUrl"] = "/allicon/my-picture.png"
+            slide_dict["teacherName"] = DEFAULT_TEACHER_NAME
+            slide_dict["teacherTitle"] = DEFAULT_TEACHER_TITLE
+            slide_dict["schoolName"] = DEFAULT_TEACHER_SCHOOL
+            slide_dict["teacherBadge"] = DEFAULT_TEACHER_BADGE
+            slide_dict["teacherDistrict"] = DEFAULT_TEACHER_DISTRICT
+            slide_dict["teacherPhone"] = DEFAULT_TEACHER_WHATSAPP
             slide_dict["teacherBio"] = DEFAULT_TEACHER_BIO
             slide_dict["chapterName"] = chapter_name or DEFAULT_SLIDE2_CHAPTER
             slide_dict["className"] = class_name
@@ -460,7 +471,7 @@ def convert_pptx_to_json(
 
         parsed_slides.append(slide_dict)
 
-    # Optionally ensure all 16 mandatory stages exist in exact order
+    # Optionally ensure all 15 sequential stages exist in exact order
     if scaffold_16:
         by_stage: Dict[str, List[Dict[str, Any]]] = {}
         for ps in parsed_slides:
@@ -494,6 +505,12 @@ def convert_pptx_to_json(
                 if st == "teacher_intro":
                     blank["subtitle"] = DEFAULT_SLIDE2_SUBTITLE
                     blank["teacherPhotoUrl"] = "/allicon/my-picture.png"
+                    blank["teacherName"] = DEFAULT_TEACHER_NAME
+                    blank["teacherTitle"] = DEFAULT_TEACHER_TITLE
+                    blank["schoolName"] = DEFAULT_TEACHER_SCHOOL
+                    blank["teacherBadge"] = DEFAULT_TEACHER_BADGE
+                    blank["teacherDistrict"] = DEFAULT_TEACHER_DISTRICT
+                    blank["teacherPhone"] = DEFAULT_TEACHER_WHATSAPP
                     blank["teacherBio"] = DEFAULT_TEACHER_BIO
                     blank["chapterName"] = chapter_name or DEFAULT_SLIDE2_CHAPTER
                     blank["className"] = class_name

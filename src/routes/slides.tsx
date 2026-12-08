@@ -36,12 +36,12 @@ export const Route = createFileRoute("/slides")({
       { title: "পাঠ উপস্থাপন স্লাইড — পরিবেশ বন্ধু" },
       {
         name: "description",
-        content: "পিরিয়ডভিত্তিক ১৬ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
+        content: "পিরিয়ডভিত্তিক ১৫ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
       },
       { property: "og:title", content: "পাঠ উপস্থাপন স্লাইড" },
       {
         property: "og:description",
-        content: "পিরিয়ডভিত্তিক ১৬ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
+        content: "পিরিয়ডভিত্তিক ১৫ ধাপের ১৬:৯ ওয়াইডস্ক্রিন ইন্টারঅ্যাক্টিভ পাঠ উপস্থাপন।",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -129,6 +129,14 @@ function SlidesViewerPage() {
       ) : record.deck ? (
         <SlideDeckPlayer
           deck={record.deck}
+          serverContext={{
+            className: cls?.name,
+            subjectName: subj?.name,
+            chapterName: unit.title,
+            periodLabel: period?.label,
+            periodTitle: period?.title,
+            textbookPage: period?.tb,
+          }}
           onExit={() =>
             void navigate({
               to: "/",

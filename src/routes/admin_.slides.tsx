@@ -40,14 +40,18 @@ import {
   computeSlideDisplayLabels,
   createSampleDeck,
   DEFAULT_DECLARATION_TEXTBOX_STYLE,
+  DEFAULT_TEACHER_BADGE,
   DEFAULT_TEACHER_BIO,
+  DEFAULT_TEACHER_DISTRICT,
   DEFAULT_TEACHER_NAME,
   DEFAULT_TEACHER_PHOTO,
+  DEFAULT_TEACHER_SCHOOL_SHORT,
+  DEFAULT_TEACHER_TITLE,
+  DEFAULT_TEACHER_WHATSAPP,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
   insertPracticeSubSlide,
-  mergeIntroSlides,
   migrateDeckToV2,
   parseDeclarationDisplay,
   renumberSlides,
@@ -107,15 +111,15 @@ export const Route = createFileRoute("/admin_/slides")({
   },
   head: () => ({
     meta: [
-      { title: "পাঠ উপস্থাপন স্লাইড (১৬ ধাপ) — এডমিন" },
+      { title: "পাঠ উপস্থাপন স্লাইড (১৫ ধাপ) — এডমিন" },
       {
         name: "description",
-        content: "১৬ ধাপের পাঠ উপস্থাপন স্লাইড এডিটর, ছবি আপলোড, YouTube ভিডিও ও ১৬:৯ প্রিভিউ।",
+        content: "১৫ ধাপের পাঠ উপস্থাপন স্লাইড এডিটর, AI সহায়তা, ছবি আপলোড, ভিডিও ও ১৬:৯ প্রিভিউ।",
       },
-      { property: "og:title", content: "পাঠ উপস্থাপন স্লাইড (১৬ ধাপ)" },
+      { property: "og:title", content: "পাঠ উপস্থাপন স্লাইড (১৫ ধাপ)" },
       {
         property: "og:description",
-        content: "১৬ ধাপের পাঠ উপস্থাপন স্লাইড এডিটর, ছবি আপলোড, YouTube ভিডিও ও ১৬:৯ প্রিভিউ।",
+        content: "১৫ ধাপের পাঠ উপস্থাপন স্লাইড এডিটর, AI সহায়তা, ছবি আপলোড, ভিডিও ও ১৬:৯ প্রিভিউ।",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -154,6 +158,7 @@ function SlidesAdminPage() {
   const [msg, setMsg] = useState<{ ok: boolean; lines: string[] } | null>(null);
   const [rows, setRows] = useState<LessonSlideRecord[]>([]);
   const [busy, setBusy] = useState(false);
+  const [aiBusy, setAiBusy] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [teacherFullName, setTeacherFullName] = useState<string>("");
   const [historyList, setHistoryList] = useState<VersionSnapshot[]>([]);
@@ -342,10 +347,172 @@ function SlidesAdminPage() {
     setMsg({
       ok: true,
       lines: [
-        "১৬ ধাপ ও ১৬:৯ ওয়াইডস্ক্রিন কাঠামোর (v2) পূর্ণাঙ্গ নমুনা স্লাইড লোড হয়েছে! প্রয়োজনমতো পরিবর্তন ও ছবি/ভিডিও যুক্ত করুন।",
+        "১৫ ধাপ ও ১৬:৯ ওয়াইডস্ক্রিন কাঠামোর (v2) পূর্ণাঙ্গ নমুনা স্লাইড লোড হয়েছে! প্রয়োজনমতো পরিবর্তন ও ছবি/ভিডিও যুক্ত করুন।",
       ],
     });
     setShowPreview(true);
+  };
+
+  const generateFullDeckWithAi = async () => {
+    setAiBusy(true);
+    setMsg(null);
+    try {
+      const baseDeck =
+        previewDeck ??
+        createSampleDeck({
+          className: cls?.name ?? "প্রথম",
+          subjectName: subj?.name ?? "আমার বাংলা বই",
+          chapterName,
+          periodLabel: currentPeriod?.label ?? `পিরিয়ড ${toBn(pIdx + 1)}`,
+          periodTitle: currentPeriod?.title ?? chapterName,
+          teacherName: effectiveTeacherName,
+          tb: currentPeriod?.tb || "২৬ পৃষ্ঠা",
+        });
+
+      const outcomesSlide = baseDeck.slides.find((sl) => sl.stage === "outcomes");
+      const res = await fetch("/api/slides/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "full_deck",
+          className: cls?.name ?? baseDeck.className,
+          subjectName: subj?.name ?? baseDeck.subjectName,
+          chapterName,
+          periodLabel: currentPeriod?.label ?? baseDeck.periodLabel,
+          lessonTitle: currentPeriod?.title ?? baseDeck.periodTitle ?? chapterName,
+          textbookPage: currentPeriod?.tb,
+          outcomes: outcomesSlide?.outcomes ?? [],
+        }),
+      });
+
+      const out = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        data?: Array<Partial<SlideItem> & { stage?: string }>;
+      };
+
+      if (!res.ok || !out.ok || !Array.isArray(out.data)) {
+        setMsg({
+          ok: false,
+          lines: [out.error || "Gemini AI দিয়ে পাঠ তৈরি করা যায়নি।"],
+        });
+        return;
+      }
+
+      if (text.trim()) recordHistorySnapshot("AI তৈরির আগে", text);
+
+      const generatedByStage = new Map<string, Partial<SlideItem>>();
+      for (const item of out.data) {
+        if (item.stage) generatedByStage.set(item.stage, item);
+      }
+
+      const mergedSlides = baseDeck.slides.map((sl) => {
+        if (sl.stage === "greeting" || sl.stage === "teacher_intro" || sl.stage === "thank_you") {
+          return sl;
+        }
+        const gen = generatedByStage.get(sl.stage);
+        if (!gen) return sl;
+        return {
+          ...sl,
+          title: gen.title || sl.title,
+          subtitle: gen.subtitle || sl.subtitle,
+          body: gen.body ?? sl.body,
+          speechText: gen.speechText || sl.speechText,
+          ...(gen.outcomes?.length ? { outcomes: gen.outcomes } : {}),
+          ...(gen.visuals?.length ? { visuals: gen.visuals } : {}),
+          ...(gen.questions?.length ? { questions: gen.questions } : {}),
+          ...(gen.readingLines?.length ? { readingLines: gen.readingLines } : {}),
+          ...(gen.groups?.length ? { groups: gen.groups } : {}),
+          ...(gen.evaluationPrompt ? { evaluationPrompt: gen.evaluationPrompt } : {}),
+          ...(gen.evaluationOptions?.length ? { evaluationOptions: gen.evaluationOptions } : {}),
+          ...(gen.homework ? { homework: gen.homework } : {}),
+          ...(gen.videoSearchHint ? { videoSearchHint: gen.videoSearchHint } : {}),
+        };
+      });
+
+      updateDeck({ ...baseDeck, slides: mergedSlides });
+      setActiveSlideIdx(0);
+      setShowPreview(true);
+      setMsg({
+        ok: true,
+        lines: [
+          "✨ Gemini AI দিয়ে পাঠের সকল মূল ধাপের (৩–১৪) নির্দেশনা, শিখনফল ও অনুশীলন সফলভাবে তৈরি হয়েছে!",
+        ],
+      });
+    } catch {
+      setMsg({
+        ok: false,
+        lines: ["AI সার্ভারের সাথে সংযোগ করতে সমস্যা হয়েছে।"],
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const generateSingleStageWithAi = async (slideIdx: number) => {
+    if (!previewDeck) return;
+    const target = previewDeck.slides[slideIdx];
+    if (!target) return;
+    setAiBusy(true);
+    setMsg(null);
+    try {
+      const outcomesSlide = previewDeck.slides.find((sl) => sl.stage === "outcomes");
+      const res = await fetch("/api/slides/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: target.stage === "warmup" ? "warmup" : "stage",
+          stage: target.stage,
+          className: cls?.name ?? previewDeck.className,
+          subjectName: subj?.name ?? previewDeck.subjectName,
+          chapterName,
+          periodLabel: currentPeriod?.label ?? previewDeck.periodLabel,
+          lessonTitle: currentPeriod?.title ?? previewDeck.periodTitle ?? chapterName,
+          textbookPage: currentPeriod?.tb,
+          outcomes: outcomesSlide?.outcomes ?? [],
+        }),
+      });
+      const out = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        data?: Partial<SlideItem>;
+      };
+      if (!res.ok || !out.ok || !out.data) {
+        setMsg({
+          ok: false,
+          lines: [out.error || "এই ধাপের জন্য AI কনটেন্ট তৈরি করা যায়নি।"],
+        });
+        return;
+      }
+
+      const gen = out.data;
+      updateSlideInDeck(slideIdx, {
+        title: gen.title || target.title,
+        subtitle: gen.subtitle || target.subtitle,
+        body: gen.body ?? target.body,
+        speechText: gen.speechText || target.speechText,
+        ...(gen.outcomes?.length ? { outcomes: gen.outcomes } : {}),
+        ...(gen.visuals?.length ? { visuals: gen.visuals } : {}),
+        ...(gen.questions?.length ? { questions: gen.questions } : {}),
+        ...(gen.readingLines?.length ? { readingLines: gen.readingLines } : {}),
+        ...(gen.groups?.length ? { groups: gen.groups } : {}),
+        ...(gen.evaluationPrompt ? { evaluationPrompt: gen.evaluationPrompt } : {}),
+        ...(gen.evaluationOptions?.length ? { evaluationOptions: gen.evaluationOptions } : {}),
+        ...(gen.homework ? { homework: gen.homework } : {}),
+        ...(gen.videoSearchHint ? { videoSearchHint: gen.videoSearchHint } : {}),
+      });
+      setMsg({
+        ok: true,
+        lines: [`✨ AI দিয়ে “${target.stageLabel}” স্লাইডটি আপডেট করা হয়েছে ✓`],
+      });
+    } catch {
+      setMsg({
+        ok: false,
+        lines: ["AI সার্ভারের সাথে সংযোগ করতে সমস্যা হয়েছে।"],
+      });
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   const loadExistingIntoEditor = (row: LessonSlideRecord) => {
@@ -369,7 +536,7 @@ function SlidesAdminPage() {
     setMsg({
       ok: true,
       lines: [
-        `সফলভাবে v2 (১৬ ধাপ) কাঠামোতে রূপান্তরিত হয়েছে ✓ — মোট ${toBn(migrated.slides.length)}টি স্লাইড। আগের সব তথ্য অক্ষুণ্ণ রয়েছে।`,
+        `সফলভাবে v2 (১৫ ধাপ) কাঠামোতে রূপান্তরিত হয়েছে ✓ — মোট ${toBn(migrated.slides.length)}টি স্লাইড। আগের সব তথ্য অক্ষুণ্ণ রয়েছে।`,
       ],
     });
   };
@@ -383,15 +550,16 @@ function SlidesAdminPage() {
     };
     updateDeck(sorted);
     setActiveSlideIdx(0);
-    setMsg({ ok: true, lines: ["সব স্লাইড নির্ধারিত ১৬ ধাপের ক্রমে সাজানো ও পুনঃনম্বর করা হয়েছে ✓"] });
+    setMsg({ ok: true, lines: ["সব স্লাইড নির্ধারিত ১৫ ধাপের ক্রমে সাজানো ও পুনঃনম্বর করা হয়েছে ✓"] });
   };
 
   const checkCode = () => {
     const v = validateSlideDeck(text);
     if (v.ok) {
       const cov = validateDeckStages(v.deck);
+      const totalStages = SLIDE_STAGES_16.length;
       const extraLines = [
-        `কোড সঠিক ✓ — সংস্করণ v${toBn(v.deck.version)} · মোট ${toBn(v.deck.slides.length)}টি স্লাইড · কভারেজ ${toBn(16 - cov.missingStages.length)}/১৬ ধাপ।`,
+        `কোড সঠিক ✓ — সংস্করণ v${toBn(v.deck.version)} · মোট ${toBn(v.deck.slides.length)}টি স্লাইড · কভারেজ ${toBn(totalStages - cov.missingStages.length)}/${toBn(totalStages)} ধাপ।`,
       ];
       if (cov.missingMandatory.length > 0) {
         extraLines.push(
@@ -551,26 +719,8 @@ function SlidesAdminPage() {
     setMsg({
       ok: true,
       lines: [
-        `স্লাইড ৯-এর অধীনে নতুন অনুশীলন স্লাইড (${nextLabels[insertedIndex] ?? "৯.২"}) যুক্ত হয়েছে ✓`,
+        `স্লাইড ৮-এর অধীনে নতুন অনুশীলন স্লাইড (${nextLabels[insertedIndex] ?? "৮.২"}) যুক্ত হয়েছে ✓`,
       ],
-    });
-  };
-
-  const hasSeparateIntro = Boolean(
-    previewDeck?.slides.some((sl) => sl.stage === "teacher_intro" || sl.stage === "lesson_intro"),
-  );
-
-  const combineIntroToOneSlide = () => {
-    if (!previewDeck) return;
-    recordHistorySnapshot("পরিচিতি একত্র করার আগে", text);
-    const merged = mergeIntroSlides(previewDeck);
-    updateDeck(merged);
-    const introIdx = merged.slides.findIndex((sl) => sl.stage === "intro");
-    if (introIdx >= 0) setActiveSlideIdx(introIdx);
-    setSlideSubTab("content");
-    setMsg({
-      ok: true,
-      lines: ["শিক্ষক পরিচিতি ও পাঠ পরিচিতি একক স্লাইডে (বাম ও ডান পাশে) একত্র করা হয়েছে ✓"],
     });
   };
 
@@ -617,7 +767,7 @@ function SlidesAdminPage() {
   const copyPrompt = () => {
     const ctxHeader = `শ্রেণি: ${cls?.name ?? ""}\nবিষয়: ${subj?.name ?? ""}\nঅধ্যায়: ${chapterName}\nপিরিয়ড: ${currentPeriod?.label ?? ""} — ${currentPeriod?.title ?? ""}\nপাঠ্যবই পৃষ্ঠা: ${currentPeriod?.tb || "নির্দিষ্ট পৃষ্ঠা"}\n\n`;
     void navigator.clipboard.writeText(ctxHeader + SLIDE_AI_PROMPT);
-    setMsg({ ok: true, lines: ["এই পিরিয়ডের তথ্যসহ ১৬-ধাপের AI প্রম্পট কপি হয়েছে ✓"] });
+    setMsg({ ok: true, lines: ["এই পিরিয়ডের তথ্যসহ ১৫-ধাপের AI প্রম্পট কপি হয়েছে ✓"] });
   };
 
   const openSupportedCodeInput = () => {
@@ -642,7 +792,7 @@ function SlidesAdminPage() {
     setMsg({
       ok: true,
       lines: [
-        "এই পিরিয়ডের সাপোর্টেড ১৬-ধাপের পূর্ণাঙ্গ JSON কোড কপি হয়েছে ✓ — চাইলে এডিট করে পেস্ট করতে পারেন।",
+        "এই পিরিয়ডের সাপোর্টেড ১৫-ধাপের পূর্ণাঙ্গ JSON কোড কপি হয়েছে ✓ — চাইলে এডিট করে পেস্ট করতে পারেন।",
       ],
     });
   };
@@ -697,7 +847,7 @@ function SlidesAdminPage() {
             ← এডমিন
           </Link>
           <h1 className="text-2xl font-extrabold sm:text-3xl">
-            পাঠ উপস্থাপন স্লাইড এডিটর (১৬ ধাপ · ১৬:৯)
+            পাঠ উপস্থাপন স্লাইড এডিটর (১৫ ধাপ · ১৬:৯)
           </h1>
         </div>
         <Link
@@ -863,7 +1013,7 @@ function SlidesAdminPage() {
       <section className="card-play space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl font-bold">
-            ২. ১৬ ধাপ স্লাইড এডিটর, ছবি আপলোড ও YouTube ভিডিও
+            ২. ১৫ ধাপ স্লাইড এডিটর, AI সহায়তা, ছবি আপলোড ও ভিডিও
           </h2>
           <div className="flex flex-wrap gap-2">
             <button
@@ -878,7 +1028,7 @@ function SlidesAdminPage() {
                   : "bg-muted text-muted-foreground"
               }`}
             >
-              🧩 ভিজ্যুয়াল ১৬-ধাপ এডিটর
+              🧩 ভিজ্যুয়াল ১৫-ধাপ এডিটর
             </button>
             <button
               type="button"
@@ -901,7 +1051,16 @@ function SlidesAdminPage() {
             onClick={loadSample}
             className="inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-xs font-bold text-accent-foreground shadow-pop sm:text-sm"
           >
-            <Sparkles className="h-4 w-4" /> ১৬ ধাপের নমুনা স্লাইড লোড করুন
+            <Sparkles className="h-4 w-4" /> ১৫ ধাপের নমুনা স্লাইড লোড করুন
+          </button>
+          <button
+            type="button"
+            disabled={aiBusy}
+            onClick={() => void generateFullDeckWithAi()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-pop-primary disabled:opacity-60 sm:text-sm"
+          >
+            <Sparkles className="h-4 w-4" />
+            {aiBusy ? "AI তৈরি করছে…" : "✨ AI দিয়ে পুরো পাঠ তৈরি"}
           </button>
           <button
             type="button"
@@ -917,7 +1076,7 @@ function SlidesAdminPage() {
                 onClick={applyMigrationToV2}
                 className="rounded-full bg-primary/15 px-4 py-2 text-xs font-bold text-primary sm:text-sm"
               >
-                🔄 v2 (১৬ ধাপ)-এ রূপান্তর (Migrate)
+                🔄 v2 (১৫ ধাপ)-এ রূপান্তর (Migrate)
               </button>
             )}
           {previewDeck && (stageCoverage?.orderWarnings.length ?? 0) > 0 && (
@@ -926,16 +1085,7 @@ function SlidesAdminPage() {
               onClick={sortDeckBy16Stages}
               className="rounded-full bg-secondary px-4 py-2 text-xs font-bold text-secondary-foreground sm:text-sm"
             >
-              ↕️ ১৬ ধাপের ক্রমে সাজান
-            </button>
-          )}
-          {hasSeparateIntro && (
-            <button
-              type="button"
-              onClick={combineIntroToOneSlide}
-              className="rounded-full bg-sky px-4 py-2 text-xs font-bold text-sky-foreground shadow-pop sm:text-sm"
-            >
-              🪪 শিক্ষক + পাঠ পরিচিতি এক স্লাইডে করুন
+              ↕️ ১৫ ধাপের ক্রমে সাজান
             </button>
           )}
           <button
@@ -943,17 +1093,18 @@ function SlidesAdminPage() {
             onClick={copyPrompt}
             className="rounded-full bg-secondary px-4 py-2 text-xs font-bold text-secondary-foreground shadow-pop sm:text-sm"
           >
-            📋 ১৬-ধাপ AI প্রম্পট কপি
+            📋 ১৫-ধাপ AI প্রম্পট কপি
           </button>
         </div>
 
-        {/* 16-Stage Pedagogical Coverage Checklist */}
+        {/* 15-Stage Pedagogical Coverage Checklist */}
         {previewDeck && stageCoverage && (
           <div className="space-y-2 rounded-2xl border-2 border-border bg-muted/20 p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-extrabold">
-                ১৬টি পাঠদান ধাপের অবস্থা: {toBn(16 - stageCoverage.missingStages.length)} / ১৬টি
-                উপস্থিত
+                ১৫টি পাঠদান ধাপের অবস্থা:{" "}
+                {toBn(SLIDE_STAGES_16.length - stageCoverage.missingStages.length)} /{" "}
+                {toBn(SLIDE_STAGES_16.length)}টি উপস্থিত
                 {previewDeck.version === 1 && " (পুরোনো v1 ডেক)"}
               </p>
               {stageCoverage.missingMandatory.length > 0 ? (
@@ -984,8 +1135,7 @@ function SlidesAdminPage() {
                         const firstIdx = previewDeck.slides.findIndex(
                           (sl) =>
                             sl.stage === st.stage ||
-                            ((st.stage === "teacher_intro" || st.stage === "lesson_intro") &&
-                              sl.stage === "intro"),
+                            (st.stage === "teacher_intro" && sl.stage === "intro"),
                         );
                         if (firstIdx >= 0) {
                           setActiveSlideIdx(firstIdx);
@@ -1050,7 +1200,7 @@ function SlidesAdminPage() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={18}
-              placeholder="এখানে প্রস্তুতকৃত ১৬ ধাপের সাপোর্টেড স্লাইড JSON কোড পেস্ট করুন অথবা উপরে '.json ফাইল আপলোড' / '১৬ ধাপের নমুনা স্লাইড লোড করুন' বোতামে চাপ দিন…"
+              placeholder="এখানে প্রস্তুতকৃত ১৫ ধাপের সাপোর্টেড স্লাইড JSON কোড পেস্ট করুন অথবা উপরে '.json ফাইল আপলোড' / '১৫ ধাপের নমুনা স্লাইড লোড করুন' বোতামে চাপ দিন…"
               className="w-full rounded-xl border-2 border-border bg-background p-3 font-mono text-xs leading-relaxed focus:border-primary focus:outline-none"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -1093,12 +1243,12 @@ function SlidesAdminPage() {
                   onClick={loadSample}
                   className="rounded-full bg-primary px-4 py-1.5 text-xs font-bold text-primary-foreground"
                 >
-                  নমুনা ১৬ স্লাইড তৈরি করুন
+                  নমুনা ১৫ স্লাইড তৈরি করুন
                 </button>
               </div>
             ) : (
               <>
-                {/* Slide selector pills + Add Practice 9.x + Add Any Stage */}
+                {/* Slide selector pills + Add Practice 8.x + Add Any Stage */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-muted/20 p-3">
                   <div className="flex flex-wrap gap-1.5">
                     {previewDeck.slides.map((sl, idx) => (
@@ -1126,7 +1276,7 @@ function SlidesAdminPage() {
                       onClick={addPracticeSubSlide}
                       className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white shadow-xs hover:bg-amber-600"
                     >
-                      <Plus className="h-3.5 w-3.5" /> অনুশীলন স্লাইড যুক্ত করুন (৯.x)
+                      <Plus className="h-3.5 w-3.5" /> অনুশীলন স্লাইড যুক্ত করুন (৮.x)
                     </button>
                     <select
                       aria-label="নতুন স্লাইডের ধাপ"
@@ -1162,12 +1312,27 @@ function SlidesAdminPage() {
                           — {activeSlide.stageLabel}
                         </p>
                         <span className="text-xs text-muted-foreground">
-                          ধাপ {toBn(getStagePreset(activeSlide.stage).stepNumber)} / ১৬ · মোট স্লাইড{" "}
+                          ধাপ {toBn(getStagePreset(activeSlide.stage).stepNumber)} /{" "}
+                          {toBn(SLIDE_STAGES_16.length)} · মোট স্লাইড{" "}
                           {toBn(previewDeck.slides.length)}টি
                         </span>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">
+                        {activeSlide.stage !== "greeting" &&
+                          activeSlide.stage !== "teacher_intro" &&
+                          activeSlide.stage !== "intro" &&
+                          activeSlide.stage !== "thank_you" && (
+                            <button
+                              type="button"
+                              disabled={aiBusy}
+                              onClick={() => void generateSingleStageWithAi(safeSlideIdx)}
+                              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-bold text-primary-foreground disabled:opacity-50"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              {aiBusy ? "তৈরি হচ্ছে…" : "AI দিয়ে এই ধাপ পূরণ"}
+                            </button>
+                          )}
                         <button
                           type="button"
                           disabled={safeSlideIdx === 0}
@@ -1928,12 +2093,14 @@ function SlidesAdminPage() {
                           />
                         </label>
 
-                        {activeSlide.stage === "teacher_intro" && (
-                          <div className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50/50 p-3.5">
-                            <p className="font-display text-sm font-extrabold text-amber-950">
-                              👩‍🏫 স্লাইড ২ — শিক্ষক ও পাঠ পরিচিতি
+                        {(activeSlide.stage === "teacher_intro" ||
+                          activeSlide.stage === "intro") && (
+                          <div className="space-y-3 rounded-2xl border-2 border-sky-300 bg-sky-50/60 p-3.5">
+                            <p className="font-display text-sm font-extrabold text-[#001B5E]">
+                              👩‍🏫 স্লাইড ২ — পরিচিতি (বামে: স্থির শিক্ষক প্রোফাইল · ডানে: সার্ভার থেকে পাঠ
+                              তথ্য)
                             </p>
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                               <label className="space-y-1 text-xs font-bold">
                                 <span>শিক্ষকের ছবি (Photo URL)</span>
                                 <input
@@ -1948,37 +2115,10 @@ function SlidesAdminPage() {
                                 />
                               </label>
                               <label className="space-y-1 text-xs font-bold">
-                                <span>অধ্যায় / পাঠ</span>
+                                <span>শিক্ষকের নাম (ডিফল্ট: {DEFAULT_TEACHER_NAME})</span>
                                 <input
                                   className={inp}
-                                  placeholder="পাঠ ১: আমার পরিচয়"
-                                  value={activeSlide.chapterName ?? ""}
-                                  onChange={(e) =>
-                                    updateSlideInDeck(safeSlideIdx, {
-                                      chapterName: e.target.value || undefined,
-                                    })
-                                  }
-                                />
-                              </label>
-                            </div>
-                            <label className="block space-y-1 text-xs font-bold">
-                              <span>শিক্ষক পরিচিতি পূর্ণ বিবরণ (ছবির নিচে)</span>
-                              <textarea
-                                rows={2}
-                                className={inp}
-                                value={activeSlide.teacherBio ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    teacherBio: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
-                            <div className="grid gap-3 sm:grid-cols-3">
-                              <label className="space-y-1 text-xs font-bold">
-                                <span>শিক্ষকের নাম</span>
-                                <input
-                                  className={inp}
+                                  placeholder={DEFAULT_TEACHER_NAME}
                                   value={activeSlide.teacherName ?? ""}
                                   onChange={(e) =>
                                     updateSlideInDeck(safeSlideIdx, {
@@ -1988,9 +2128,10 @@ function SlidesAdminPage() {
                                 />
                               </label>
                               <label className="space-y-1 text-xs font-bold">
-                                <span>পদবি</span>
+                                <span>পদবি (ডিফল্ট: {DEFAULT_TEACHER_TITLE})</span>
                                 <input
                                   className={inp}
+                                  placeholder={DEFAULT_TEACHER_TITLE}
                                   value={activeSlide.teacherTitle ?? ""}
                                   onChange={(e) =>
                                     updateSlideInDeck(safeSlideIdx, {
@@ -2000,9 +2141,10 @@ function SlidesAdminPage() {
                                 />
                               </label>
                               <label className="space-y-1 text-xs font-bold">
-                                <span>বিদ্যালয়ের নাম</span>
+                                <span>বিদ্যালয় (ডিফল্ট: {DEFAULT_TEACHER_SCHOOL_SHORT})</span>
                                 <input
                                   className={inp}
+                                  placeholder={DEFAULT_TEACHER_SCHOOL_SHORT}
                                   value={activeSlide.schoolName ?? ""}
                                   onChange={(e) =>
                                     updateSlideInDeck(safeSlideIdx, {
@@ -2011,60 +2153,72 @@ function SlidesAdminPage() {
                                   }
                                 />
                               </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>ব্যাচ/সম্মাননা (ডিফল্ট: {DEFAULT_TEACHER_BADGE})</span>
+                                <input
+                                  className={inp}
+                                  placeholder={DEFAULT_TEACHER_BADGE}
+                                  value={activeSlide.teacherBadge ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherBadge: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>জেলা/ঠিকানা</span>
+                                <input
+                                  className={inp}
+                                  placeholder={DEFAULT_TEACHER_DISTRICT}
+                                  value={activeSlide.teacherDistrict ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherDistrict: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>WhatsApp নম্বর</span>
+                                <input
+                                  className={inp}
+                                  placeholder={DEFAULT_TEACHER_WHATSAPP}
+                                  value={activeSlide.teacherPhone ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      teacherPhone: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>পাঠ্যবই পৃষ্ঠা</span>
+                                <input
+                                  className={inp}
+                                  placeholder="২৬ পৃষ্ঠা"
+                                  value={activeSlide.textbookPage ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      textbookPage: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
+                              <label className="space-y-1 text-xs font-bold">
+                                <span>পাঠ শিরোনাম / সারসংক্ষেপ</span>
+                                <input
+                                  className={inp}
+                                  placeholder="আজকের পাঠ শিরোনাম"
+                                  value={activeSlide.lessonSummary ?? ""}
+                                  onChange={(e) =>
+                                    updateSlideInDeck(safeSlideIdx, {
+                                      lessonSummary: e.target.value || undefined,
+                                    })
+                                  }
+                                />
+                              </label>
                             </div>
-                          </div>
-                        )}
-
-                        {activeSlide.stage === "lesson_intro" && (
-                          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>শ্রেণি</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.className ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    className: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>বিষয়</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.subjectName ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    subjectName: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>অধ্যায়</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.chapterName ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    chapterName: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
-                            <label className="space-y-1 text-xs font-bold">
-                              <span>পিরিয়ড</span>
-                              <input
-                                className={inp}
-                                value={activeSlide.periodLabel ?? ""}
-                                onChange={(e) =>
-                                  updateSlideInDeck(safeSlideIdx, {
-                                    periodLabel: e.target.value || undefined,
-                                  })
-                                }
-                              />
-                            </label>
                           </div>
                         )}
                       </div>
@@ -2471,6 +2625,15 @@ function SlidesAdminPage() {
           <SlideDeckPlayer
             deck={previewDeck}
             compact
+            serverContext={{
+              className: cls?.name,
+              subjectName: subj?.name,
+              chapterName,
+              periodLabel: currentPeriod?.label,
+              periodTitle: currentPeriod?.title,
+              textbookPage: currentPeriod?.tb,
+            }}
+            onUpdateDeck={(nextDeck) => updateDeck(nextDeck)}
             onOverflowWarning={(hasOverflow) =>
               setOverflowMsg(
                 hasOverflow
@@ -2482,10 +2645,10 @@ function SlidesAdminPage() {
         </section>
       )}
 
-      {/* 16 Pedagogical Stages Reference, PPTX Python Converter & AI Prompt */}
+      {/* 15 Pedagogical Stages Reference, PPTX Python Converter & AI Prompt */}
       <details className="card-play p-5">
         <summary className="cursor-pointer font-bold">
-          ১৬ ধাপের পাঠ উপস্থাপন কাঠামো, PPTX কনভার্টার ও AI প্রম্পট
+          ১৫ ধাপের পাঠ উপস্থাপন কাঠামো, PPTX কনভার্টার ও AI প্রম্পট
         </summary>
         <div className="mt-3 space-y-3">
           <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-xs space-y-1">

@@ -1,15 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  Link2,
+  Loader2,
   Maximize2,
   Minimize2,
+  Play,
   RotateCcw,
   Sparkles,
+  Trash2,
+  Video,
   Volume2,
   X,
 } from "lucide-react";
@@ -24,23 +30,39 @@ import {
   DEFAULT_DECLARATION_TEXTBOX_STYLE,
   DEFAULT_SLIDE2_CHAPTER,
   DEFAULT_SLIDE2_SUBTITLE,
-  DEFAULT_TEACHER_BIO,
+  DEFAULT_TEACHER_BADGE,
+  DEFAULT_TEACHER_DISTRICT,
+  DEFAULT_TEACHER_NAME,
   DEFAULT_TEACHER_PHOTO,
+  DEFAULT_TEACHER_SCHOOL_SHORT,
+  DEFAULT_TEACHER_TITLE,
+  DEFAULT_TEACHER_WHATSAPP,
   getDefaultStageBackground,
   getDefaultStageIcon,
   getStagePreset,
-  normalizeTeacherBio,
   parseDeclarationDisplay,
+  SLIDE_STAGES_16,
   type LessonSlideDeck,
   type SlideBackground,
   type SlideCanvasElement,
   type SlideItem,
   type SlideMediaImage,
+  type SlideMediaVideo,
   type SlideTextBoxStyle,
   type SlideTransitionType,
 } from "@/lib/slide-schema";
 import { speak } from "@/lib/speech";
+import { extractYouTubeVideoId } from "@/lib/youtube";
 import { getIconImagePath } from "@/utils/iconHelpers";
+
+export type SlideServerContext = {
+  className?: string | undefined;
+  subjectName?: string | undefined;
+  chapterName?: string | undefined;
+  periodLabel?: string | undefined;
+  periodTitle?: string | undefined;
+  textbookPage?: string | undefined;
+};
 
 function resolveSlideBackground(
   slide: SlideItem,
@@ -304,9 +326,646 @@ function StyledTextBox({ text, box }: { text: string; box: SlideTextBoxStyle }) 
   );
 }
 
+function TeacherLessonIntroSlide({
+  slide,
+  deck,
+  serverContext,
+  onPlayAudio,
+  audioPlaying,
+}: {
+  slide: SlideItem;
+  deck: LessonSlideDeck;
+  serverContext?: SlideServerContext | undefined;
+  onPlayAudio: (audioUrl?: string, speechText?: string) => void;
+  audioPlaying: boolean;
+}) {
+  const meta = deck.lessonMetadata;
+  const rawPhoto = slide.teacherPhotoUrl?.trim();
+  const resolvedPhoto =
+    !rawPhoto || rawPhoto === "/allicon/people_icons/teacher.webp"
+      ? DEFAULT_TEACHER_PHOTO
+      : rawPhoto;
+  const fallbackPortrait = getIconImagePath("/allicon/people_icons/teacher.webp");
+
+  const rawTeacherName = (slide.teacherName || meta?.teacherName || "").trim();
+  const teacherName =
+    !rawTeacherName || /md\.?\s*mostafa\s*kamal/i.test(rawTeacherName)
+      ? DEFAULT_TEACHER_NAME
+      : rawTeacherName;
+  const teacherTitle = slide.teacherTitle || meta?.teacherTitle || DEFAULT_TEACHER_TITLE;
+  const rawSchool = (slide.schoolName || meta?.schoolName || "").trim();
+  const schoolDisplay =
+    !rawSchool || rawSchool === "শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা"
+      ? DEFAULT_TEACHER_SCHOOL_SHORT
+      : rawSchool;
+  const badgeText = slide.teacherBadge || DEFAULT_TEACHER_BADGE;
+  const badgeParts = badgeText.includes("অ্যাম্বাসেডর")
+    ? {
+        prefix: badgeText.replace("অ্যাম্বাসেডর", "").trim() || "আই সি টি",
+        highlight: "অ্যাম্বাসেডর",
+      }
+    : { prefix: badgeText, highlight: "" };
+  const districtDisplay = slide.teacherDistrict || DEFAULT_TEACHER_DISTRICT;
+  const phoneDisplay = slide.teacherPhone || DEFAULT_TEACHER_WHATSAPP;
+
+  const dynClass =
+    serverContext?.className || slide.className || deck.className || meta?.className || "প্রথম";
+  const dynSubject =
+    serverContext?.subjectName ||
+    slide.subjectName ||
+    deck.subjectName ||
+    meta?.subjectName ||
+    "আমার বাংলা বই";
+  const dynChapter =
+    serverContext?.chapterName ||
+    slide.chapterName ||
+    deck.chapterName ||
+    meta?.chapterName ||
+    DEFAULT_SLIDE2_CHAPTER;
+  const dynPeriodLabel =
+    serverContext?.periodLabel ||
+    slide.periodLabel ||
+    deck.periodLabel ||
+    meta?.periodLabel ||
+    "পিরিয়ড ১";
+  const dynTextbookPage = serverContext?.textbookPage || slide.textbookPage;
+  const dynLessonTitle =
+    serverContext?.periodTitle ||
+    slide.lessonSummary ||
+    deck.periodTitle ||
+    meta?.periodTitle ||
+    slide.subtitle ||
+    DEFAULT_SLIDE2_SUBTITLE;
+
+  const speechText =
+    slide.speechText ||
+    `শিক্ষক পরিচিতি: ${teacherName}, ${teacherTitle}, ${schoolDisplay}, ${districtDisplay}। পাঠ পরিচিতি: ${dynClass} শ্রেণি, বিষয় ${dynSubject}, ${dynChapter}, আজকের পাঠ: ${dynLessonTitle}।`;
+
+  return (
+    <div className="relative flex h-full min-h-0 w-full flex-col justify-between overflow-hidden rounded-2xl border-2 border-[#0284C7] bg-white px-3.5 py-2.5 text-[#001B5E] shadow-sm sm:px-5 sm:py-3">
+      {/* Top-Left & Bottom-Right Curved Cyan-to-Royal-Blue Gradient Waves */}
+      <svg
+        viewBox="0 0 320 220"
+        className="pointer-events-none absolute top-0 left-0 z-0 h-28 w-40 select-none sm:h-36 sm:w-52"
+        aria-hidden
+      >
+        <defs>
+          <linearGradient id="tlWaveA" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#002D9C" />
+            <stop offset="55%" stopColor="#0284C7" />
+            <stop offset="100%" stopColor="#7DD3FC" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="tlWaveB" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#0369A1" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+        <path d="M0,0 L280,0 C200,25 140,70 95,120 C55,165 25,195 0,210 Z" fill="url(#tlWaveA)" />
+        <path d="M0,0 L215,0 C150,30 105,65 70,105 C40,140 15,165 0,180 Z" fill="url(#tlWaveB)" />
+      </svg>
+
+      <svg
+        viewBox="0 0 320 220"
+        className="pointer-events-none absolute right-0 bottom-0 z-0 h-28 w-40 select-none sm:h-36 sm:w-52"
+        aria-hidden
+      >
+        <defs>
+          <linearGradient id="brWaveA" x1="100%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="#002D9C" />
+            <stop offset="55%" stopColor="#0284C7" />
+            <stop offset="100%" stopColor="#7DD3FC" stopOpacity="0" />
+          </linearGradient>
+          <linearGradient id="brWaveB" x1="100%" y1="100%" x2="0%" y2="0%">
+            <stop offset="0%" stopColor="#0369A1" stopOpacity="0.85" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.1" />
+          </linearGradient>
+        </defs>
+        <path
+          d="M320,220 L40,220 C120,195 180,150 225,100 C265,55 295,25 320,10 Z"
+          fill="url(#brWaveA)"
+        />
+        <path
+          d="M320,220 L105,220 C170,190 215,155 250,115 C280,80 305,55 320,40 Z"
+          fill="url(#brWaveB)"
+        />
+      </svg>
+
+      {/* Top Centered Pill Header ("পরিচিতি") with Extending Blue Accent Lines */}
+      <div className="relative z-10 flex flex-none items-center gap-2.5 sm:gap-4">
+        <div className="h-[3px] flex-1 rounded-full bg-gradient-to-r from-[#BAE6FD] via-[#0284C7] to-[#002D9C]" />
+        <div className="rounded-full border-2 border-[#003399] bg-gradient-to-b from-[#E0F2FE] via-[#7DD3FC] to-[#38BDF8] px-6 py-0.5 shadow-sm sm:px-9">
+          <h2 className="font-display text-[clamp(1.02rem,1.7vw,1.45rem)] leading-tight font-extrabold text-[#001B5E]">
+            পরিচিতি
+          </h2>
+        </div>
+        <div className="h-[3px] flex-1 rounded-full bg-gradient-to-l from-[#BAE6FD] via-[#0284C7] to-[#002D9C]" />
+        <div className="shrink-0">
+          {slide.audioUrl ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onPlayAudio(slide.audioUrl, speechText);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border-2 border-[#0284C7] bg-[#E0F2FE] px-2.5 py-1 text-[11px] font-bold text-[#001B5E] shadow-xs"
+            >
+              <Volume2 className="h-3.5 w-3.5" />
+              {audioPlaying ? "বন্ধ" : "শুনুন"}
+            </button>
+          ) : (
+            <Speak text={speechText} size="sm" />
+          )}
+        </div>
+      </div>
+
+      {/* Two-Column Content Divided Vertically by Solid Bold Blue Line */}
+      <div className="relative z-10 grid min-h-0 flex-1 grid-cols-1 items-center gap-2 py-1 md:grid-cols-[1fr_auto_1fr] md:gap-4">
+        {/* Left Column: Teacher Introduction (Static Defaults unless Overridden) */}
+        <motion.div
+          initial={{ opacity: 0, x: -18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.35 }}
+          className="flex min-h-0 flex-col items-center justify-center gap-1.5 text-center"
+        >
+          <div className="rounded-full border-2 border-[#003399] bg-gradient-to-b from-[#E0F2FE] via-[#7DD3FC] to-[#38BDF8] px-5 py-0.5 shadow-xs">
+            <span className="font-display text-[clamp(0.84rem,1.25vw,1.1rem)] font-extrabold text-[#001B5E]">
+              শিক্ষক পরিচিতি
+            </span>
+          </div>
+
+          <div className="h-24 w-20 overflow-hidden rounded-xl border-[3px] border-[#0284C7] bg-white shadow-md sm:h-28 sm:w-24 lg:h-32 lg:w-28">
+            <img
+              src={getIconImagePath(resolvedPhoto)}
+              alt={teacherName}
+              onError={(e) => {
+                const target = e.currentTarget;
+                if (target.src !== fallbackPortrait && !target.dataset["fallbackUsed"]) {
+                  target.dataset["fallbackUsed"] = "1";
+                  target.src = fallbackPortrait;
+                }
+              }}
+              className="h-full w-full object-cover object-top"
+            />
+          </div>
+
+          <div className="rounded-full border border-[#1E40AF] bg-[#002D9C] px-4 py-0.5 shadow-sm sm:px-6">
+            <p className="font-display text-[clamp(0.85rem,1.28vw,1.14rem)] font-extrabold text-[#FFE600]">
+              {teacherName}
+            </p>
+          </div>
+
+          <div className="space-y-0.5 leading-tight text-[#002060]">
+            <p className="text-[clamp(0.76rem,1.06vw,0.94rem)] font-extrabold">{teacherTitle}</p>
+            <p className="text-[clamp(0.76rem,1.06vw,0.94rem)] font-extrabold">{schoolDisplay}</p>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#FACC15] bg-[#002060] px-3 py-0.5 shadow-sm">
+            <svg viewBox="0 0 28 28" className="h-5 w-5 shrink-0" aria-hidden>
+              <circle cx="14" cy="14" r="12.5" fill="#0284C7" stroke="#FFE600" strokeWidth="2" />
+              <text
+                x="14"
+                y="17.5"
+                textAnchor="middle"
+                fill="#FFFFFF"
+                fontSize="8.5"
+                fontWeight="800"
+                fontFamily="sans-serif"
+              >
+                ICT
+              </text>
+            </svg>
+            <span className="text-[clamp(0.72rem,0.96vw,0.88rem)] font-extrabold tracking-tight text-white">
+              {badgeParts.prefix}{" "}
+              {badgeParts.highlight && (
+                <span className="text-[#FFE600]">{badgeParts.highlight}</span>
+              )}
+            </span>
+          </div>
+
+          <p className="text-[clamp(0.74rem,1vw,0.9rem)] font-extrabold text-[#002060]">
+            {districtDisplay}
+          </p>
+
+          <p className="inline-flex items-center gap-1.5 text-[clamp(0.74rem,1vw,0.9rem)] font-extrabold text-[#002060]">
+            <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden>
+              <circle cx="12" cy="12" r="11" fill="#25D366" />
+              <path
+                d="M16.5 14.3c-.2-.1-1.4-.7-1.6-.8-.2-.1-.4-.1-.5.1-.1.2-.6.8-.7.9-.1.1-.3.2-.5.1-.3-.1-1.1-.4-2.1-1.3-.8-.7-1.3-1.6-1.5-1.8-.1-.2 0-.4.1-.5.1-.1.2-.3.4-.4.1-.1.2-.2.3-.4.1-.1 0-.3 0-.4-.1-.1-.5-1.3-.7-1.8-.2-.5-.4-.4-.5-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 1.9 0 1.1.8 2.2.9 2.4.1.2 1.6 2.5 3.9 3.5.6.2 1 .4 1.3.5.6.2 1.1.2 1.5.1.5-.1 1.4-.6 1.6-1.1.2-.5.2-1 .1-1.1-.1-.1-.3-.2-.5-.3z"
+                fill="#FFFFFF"
+              />
+            </svg>
+            <span>WhatsApp: {phoneDisplay}</span>
+          </p>
+        </motion.div>
+
+        {/* Vertical Solid Bold Blue Divider */}
+        <div
+          className="hidden h-[88%] w-[3px] self-center rounded-full bg-gradient-to-b from-[#38BDF8] via-[#003399] to-[#38BDF8] md:block"
+          aria-hidden
+        />
+
+        {/* Right Column: Lesson Introduction (Dynamic Server Data) */}
+        <motion.div
+          initial={{ opacity: 0, x: 18 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.35, delay: 0.08 }}
+          className="flex min-h-0 flex-col items-center justify-center gap-2 text-center"
+        >
+          <div className="rounded-full border-2 border-[#003399] bg-gradient-to-b from-[#E0F2FE] via-[#7DD3FC] to-[#38BDF8] px-5 py-0.5 shadow-xs">
+            <span className="font-display text-[clamp(0.84rem,1.25vw,1.1rem)] font-extrabold text-[#001B5E]">
+              পাঠ পরিচিতি
+            </span>
+          </div>
+
+          {/* Open Book Emblem Flanked by Horizontal Tapered Accent Lines */}
+          <div className="flex w-full max-w-[260px] items-center justify-center gap-2">
+            <div className="h-[2px] flex-1 bg-gradient-to-r from-transparent to-[#003399]" />
+            <svg viewBox="0 0 64 40" className="h-8 w-12 shrink-0 sm:h-9 sm:w-14" aria-hidden>
+              <path
+                d="M4,8 Q18,3 32,9 Q46,3 60,8 L60,33 Q46,28 32,34 Q18,28 4,33 Z"
+                fill="#0284C7"
+                stroke="#002060"
+                strokeWidth="2"
+              />
+              <path
+                d="M7,10 Q19,6 31,11 L31,31 Q19,26 7,30 Z"
+                fill="#FFFFFF"
+                stroke="#BAE6FD"
+                strokeWidth="1"
+              />
+              <path
+                d="M57,10 Q45,6 33,11 L33,31 Q45,26 57,30 Z"
+                fill="#FFFFFF"
+                stroke="#BAE6FD"
+                strokeWidth="1"
+              />
+              <line x1="12" y1="16" x2="26" y2="17" stroke="#94A3B8" strokeWidth="1.5" />
+              <line x1="12" y1="21" x2="26" y2="22" stroke="#94A3B8" strokeWidth="1.5" />
+              <line x1="38" y1="17" x2="52" y2="16" stroke="#94A3B8" strokeWidth="1.5" />
+              <line x1="38" y1="22" x2="52" y2="21" stroke="#94A3B8" strokeWidth="1.5" />
+              <path d="M40,9 L45,9 L45,25 L42.5,22 L40,25 Z" fill="#DC2626" />
+            </svg>
+            <div className="h-[2px] flex-1 bg-gradient-to-l from-transparent to-[#003399]" />
+          </div>
+
+          {/* Dynamic Lesson Cards from Server / Period */}
+          <div className="grid w-full grid-cols-2 gap-1.5 text-left">
+            <div className="rounded-xl border-2 border-[#7DD3FC] bg-[#F0F9FF] px-2.5 py-1.5 shadow-xs">
+              <p className="text-[10px] font-bold text-[#0369A1]">শ্রেণি</p>
+              <p className="truncate font-display text-[clamp(0.84rem,1.15vw,1.02rem)] font-extrabold text-[#001B5E]">
+                {dynClass.includes("শ্রেণি") ? dynClass : `${dynClass} শ্রেণি`}
+              </p>
+            </div>
+            <div className="rounded-xl border-2 border-[#7DD3FC] bg-[#F0F9FF] px-2.5 py-1.5 shadow-xs">
+              <p className="text-[10px] font-bold text-[#0369A1]">বিষয়</p>
+              <p className="truncate font-display text-[clamp(0.84rem,1.15vw,1.02rem)] font-extrabold text-[#001B5E]">
+                {dynSubject}
+              </p>
+            </div>
+            <div className="rounded-xl border-2 border-[#7DD3FC] bg-[#F0F9FF] px-2.5 py-1.5 shadow-xs">
+              <p className="text-[10px] font-bold text-[#0369A1]">পিরিয়ড</p>
+              <p className="truncate font-display text-[clamp(0.84rem,1.15vw,1.02rem)] font-extrabold text-[#001B5E]">
+                {dynPeriodLabel}
+              </p>
+            </div>
+            <div className="rounded-xl border-2 border-[#7DD3FC] bg-[#F0F9FF] px-2.5 py-1.5 shadow-xs">
+              <p className="text-[10px] font-bold text-[#0369A1]">
+                {dynTextbookPage ? "পাঠ্যবই পৃষ্ঠা" : "অধ্যায় / ইউনিট"}
+              </p>
+              <p className="truncate font-display text-[clamp(0.84rem,1.15vw,1.02rem)] font-extrabold text-[#001B5E]">
+                {dynTextbookPage ? `📖 ${dynTextbookPage}` : dynChapter}
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full rounded-xl border-2 border-[#0284C7] bg-gradient-to-r from-[#EFF6FF] to-[#E0F2FE] px-3 py-2 text-left shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="text-[11px] font-extrabold text-[#003399]">আজকের পাঠ শিরোনাম</span>
+              {dynTextbookPage && dynChapter && (
+                <span className="truncate rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-bold text-[#0369A1]">
+                  {dynChapter}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 line-clamp-2 font-display text-[clamp(0.88rem,1.25vw,1.12rem)] leading-snug font-extrabold text-[#001B5E]">
+              {dynLessonTitle}
+            </p>
+          </div>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
+
+function WarmupStagePanel({
+  slide,
+  deck,
+  serverContext,
+  onPatchSlide,
+}: {
+  slide: SlideItem;
+  deck: LessonSlideDeck;
+  serverContext?: SlideServerContext | undefined;
+  onPatchSlide: (patch: Partial<SlideItem>) => void;
+}) {
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [videoInput, setVideoInput] = useState("");
+  const [videoErr, setVideoErr] = useState<string | null>(null);
+  const [activeCard, setActiveCard] = useState<number | null>(null);
+
+  const existingVideo = slide.media?.video ?? null;
+
+  useEffect(() => {
+    if (existingVideo) {
+      setVideoInput(
+        existingVideo.provider === "direct"
+          ? existingVideo.embedUrl
+          : `https://www.youtube.com/watch?v=${existingVideo.videoId}`,
+      );
+    } else {
+      setVideoInput("");
+    }
+    setVideoErr(null);
+  }, [slide.slideNumber, existingVideo]);
+
+  const handleGenerateAiWarmup = async () => {
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const outcomesSlide = deck.slides.find((s) => s.stage === "outcomes");
+      const introSlide = deck.slides.find(
+        (s) => s.stage === "teacher_intro" || s.stage === "intro",
+      );
+      const res = await fetch("/api/slides/ai-generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "warmup",
+          className: serverContext?.className || deck.className || deck.lessonMetadata?.className,
+          subjectName:
+            serverContext?.subjectName || deck.subjectName || deck.lessonMetadata?.subjectName,
+          chapterName:
+            serverContext?.chapterName || deck.chapterName || deck.lessonMetadata?.chapterName,
+          periodLabel:
+            serverContext?.periodLabel || deck.periodLabel || deck.lessonMetadata?.periodLabel,
+          lessonTitle:
+            serverContext?.periodTitle ||
+            introSlide?.lessonSummary ||
+            deck.periodTitle ||
+            deck.chapterName,
+          textbookPage: serverContext?.textbookPage || introSlide?.textbookPage,
+          outcomes: outcomesSlide?.outcomes ?? [],
+        }),
+      });
+      const json = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        data?: {
+          title?: string;
+          subtitle?: string;
+          body?: string;
+          speechText?: string;
+          visuals?: SlideItem["visuals"];
+          questions?: string[];
+          videoSearchHint?: string;
+        };
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setAiError(json.error || "AI দিয়ে নির্দেশনা তৈরি করা যায়নি।");
+        return;
+      }
+      onPatchSlide({
+        title: json.data.title || slide.title,
+        subtitle: json.data.subtitle || slide.subtitle,
+        body: json.data.body || slide.body,
+        speechText: json.data.speechText || slide.speechText,
+        visuals: json.data.visuals?.length ? json.data.visuals : slide.visuals,
+        questions: json.data.questions?.length ? json.data.questions : slide.questions,
+        videoSearchHint: json.data.videoSearchHint || slide.videoSearchHint,
+      });
+    } catch {
+      setAiError("AI সার্ভারের সাথে সংযোগ করতে সমস্যা হয়েছে।");
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const handleAttachVideo = (e: FormEvent) => {
+    e.preventDefault();
+    const raw = videoInput.trim();
+    if (!raw) {
+      setVideoErr("অনুগ্রহ করে YouTube বা সরাসরি ভিডিওর (.mp4) লিংক দিন।");
+      return;
+    }
+
+    const yt = extractYouTubeVideoId(raw);
+    let nextVideo: SlideMediaVideo | null = null;
+    if (yt.ok) {
+      nextVideo = {
+        provider: "youtube",
+        videoId: yt.videoId,
+        embedUrl: yt.embedUrl,
+        title: existingVideo?.title || slide.title || "আবেগ সৃষ্টি ও বাস্তব পর্যায় ভিডিও",
+        aspectRatio: "16:9",
+        position: "right",
+      };
+    } else if (/^https?:\/\/\S+/i.test(raw) || raw.startsWith("/uploads/")) {
+      nextVideo = {
+        provider: "direct",
+        videoId: "direct",
+        embedUrl: raw,
+        title: existingVideo?.title || slide.title || "আবেগ সৃষ্টি ও বাস্তব পর্যায় ভিডিও",
+        aspectRatio: "16:9",
+        position: "right",
+      };
+    } else {
+      setVideoErr("সঠিক YouTube লিংক (watch?v=... / youtu.be/...) বা https:// ভিডিও লিংক দিন।");
+      return;
+    }
+
+    setVideoErr(null);
+    onPatchSlide({
+      media: {
+        images: slide.media?.images ?? [],
+        video: nextVideo,
+      },
+    });
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+      {/* Inline AI Trigger & Suggested Search Hint Bar */}
+      <div className="flex flex-none flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-[#FFFBEB] px-3 py-1.5 text-[#0F172A] shadow-xs">
+        <button
+          type="button"
+          onClick={() => void handleGenerateAiWarmup()}
+          disabled={aiBusy}
+          className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1 text-xs font-extrabold text-primary-foreground shadow-xs transition hover:brightness-105 disabled:opacity-60"
+        >
+          {aiBusy ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Sparkles className="h-3.5 w-3.5" />
+          )}
+          {aiBusy ? "AI নির্দেশনা তৈরি করছে…" : "AI দিয়ে পাঠ-ভিত্তিক নির্দেশনা তৈরি করুন"}
+        </button>
+
+        {slide.videoSearchHint && (
+          <span className="truncate rounded-lg border border-sky-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#003399]">
+            🔍 ভিডিও সার্চ: {slide.videoSearchHint}
+          </span>
+        )}
+      </div>
+
+      {aiError && (
+        <div className="flex flex-none items-center justify-between gap-2 rounded-xl border border-red-300 bg-[#FEE2E2] px-3 py-1.5 text-xs font-bold text-[#991B1B]">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+            {aiError}
+          </span>
+          <button type="button" onClick={() => setAiError(null)} aria-label="বার্তা বন্ধ করুন">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Split 2-Column Interactive Warm-up Content & Video Player */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-2.5 overflow-hidden lg:grid-cols-[1.15fr_1fr]">
+        {/* Left: Classroom Activity Instructions, Visuals & Oral Questions */}
+        <div className="flex min-h-0 flex-col justify-center gap-2 overflow-hidden">
+          {slide.body && (
+            <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2.5 text-[#0F172A] shadow-xs">
+              <p className="text-[clamp(0.82rem,1.15vw,1.02rem)] leading-snug font-bold text-[#0F172A]">
+                {slide.body}
+              </p>
+            </div>
+          )}
+
+          {slide.visuals && slide.visuals.length > 0 && (
+            <div
+              className={`grid gap-2 ${slide.visuals.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}
+            >
+              {slide.visuals.slice(0, 3).map((v, idx) => {
+                const active = activeCard === idx;
+                const toSpeak = v.caption ? `${v.label}। ${v.caption}` : v.label;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setActiveCard(idx);
+                      speak(toSpeak);
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2 text-center shadow-xs transition ${
+                      active
+                        ? "border-slate-900 bg-[#FFFBEB] text-[#0F172A]"
+                        : "border-slate-200/95 bg-white/96 text-[#0F172A] hover:border-slate-400"
+                    }`}
+                  >
+                    <span className="text-2xl sm:text-3xl">{v.emoji}</span>
+                    <span className="font-display text-[clamp(0.84rem,1.18vw,1.05rem)] font-bold text-[#0F172A]">
+                      {v.label}
+                    </span>
+                    {v.caption && (
+                      <span className="line-clamp-2 text-[clamp(0.68rem,0.9vw,0.82rem)] font-semibold text-slate-700">
+                        {v.caption}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {slide.questions && slide.questions.length > 0 && (
+            <div className="space-y-1 rounded-2xl border-2 border-sky-200 bg-[#F0F9FF]/95 p-2.5 text-[#0F172A] shadow-xs">
+              <p className="text-[clamp(0.8rem,1.05vw,0.95rem)] font-extrabold text-[#003399]">
+                🤔 শিক্ষার্থীদের জন্য প্রশ্ন:
+              </p>
+              <ul className="space-y-1 text-[clamp(0.78rem,1.05vw,0.96rem)] font-bold text-[#0F172A]">
+                {slide.questions.slice(0, 3).map((q, i) => (
+                  <li key={i} className="flex items-center justify-between gap-2">
+                    <span className="line-clamp-1">• {q}</span>
+                    <Speak text={q} size="sm" />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Embedded Video Player + Live Video Link Bar */}
+        <div className="flex min-h-0 flex-col justify-between gap-2 rounded-2xl border-2 border-slate-200/95 bg-white/96 p-2.5 text-[#0F172A] shadow-sm">
+          <form onSubmit={handleAttachVideo} className="flex flex-none items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Link2 className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                value={videoInput}
+                onChange={(e) => setVideoInput(e.target.value)}
+                placeholder="YouTube বা ভিডিও (.mp4) লিংক দিন…"
+                aria-label="YouTube বা ভিডিও লিংক"
+                className="w-full rounded-xl border border-slate-300 bg-white py-1.5 pr-2 pl-7 text-xs font-semibold text-[#0F172A] focus:border-primary focus:outline-none"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-xs font-extrabold text-primary-foreground shadow-xs"
+            >
+              <Play className="h-3 w-3" /> চালান
+            </button>
+            {existingVideo && (
+              <button
+                type="button"
+                title="ভিডিও সরান"
+                onClick={() => {
+                  setVideoInput("");
+                  setVideoErr(null);
+                  onPatchSlide({
+                    media: { images: slide.media?.images ?? [], video: null },
+                  });
+                }}
+                className="inline-flex shrink-0 items-center rounded-xl border border-red-200 bg-red-50 p-1.5 text-red-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </form>
+
+          {videoErr && (
+            <p className="flex-none rounded-lg bg-[#FEE2E2] px-2 py-1 text-[11px] font-bold text-[#991B1B]">
+              {videoErr}
+            </p>
+          )}
+
+          <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+            {existingVideo ? (
+              <div className="w-full max-w-[400px]">
+                <SlideVideoEmbed video={existingVideo} />
+              </div>
+            ) : (
+              <div className="flex h-full min-h-[140px] w-full flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-sky-300 bg-[#F0F9FF] p-3 text-center">
+                <Video className="h-8 w-8 text-[#0284C7]" />
+                <p className="font-display text-sm font-extrabold text-[#001B5E]">
+                  পাঠ-সংশ্লিষ্ট ভিডিও প্লেয়ার
+                </p>
+                <p className="max-w-xs text-[11px] font-semibold text-slate-700">
+                  উপরের বক্সে YouTube লিংক অথবা MP4 ভিডিওর ঠিকানা দিয়ে “চালান” চাপুন।
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SlideBody({
   slide,
   deck,
+  serverContext,
   displayLabel,
   animStep,
   maxAnimStep,
@@ -316,9 +975,11 @@ function SlideBody({
   onTriggerClick,
   onPlayAudio,
   audioPlaying,
+  onPatchSlide,
 }: {
   slide: SlideItem;
   deck: LessonSlideDeck;
+  serverContext?: SlideServerContext | undefined;
   displayLabel: string;
   animStep: number;
   maxAnimStep: number;
@@ -328,6 +989,7 @@ function SlideBody({
   onTriggerClick: (el: SlideCanvasElement) => void;
   onPlayAudio: (audioUrl?: string, speechText?: string) => void;
   audioPlaying: boolean;
+  onPatchSlide: (patch: Partial<SlideItem>) => void;
 }) {
   const [activeCard, setActiveCard] = useState<number | null>(null);
   const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
@@ -353,15 +1015,6 @@ function SlideBody({
   }, [slide.imageUrl, slide.media?.images, slide.title]);
 
   const video = slide.media?.video ?? null;
-  const meta = deck.lessonMetadata;
-
-  const teacherName = slide.teacherName || meta?.teacherName;
-  const teacherTitle = slide.teacherTitle || meta?.teacherTitle;
-  const schoolName = slide.schoolName || meta?.schoolName;
-  const clsName = slide.className || deck.className || meta?.className;
-  const subjName = slide.subjectName || deck.subjectName || meta?.subjectName;
-  const chapName = slide.chapterName || deck.chapterName || meta?.chapterName;
-  const perLabel = slide.periodLabel || deck.periodLabel || meta?.periodLabel;
 
   const hasSideImage =
     combinedImages.length === 1 &&
@@ -371,19 +1024,20 @@ function SlideBody({
 
   const stageIconPath = slide.stageIcon || getDefaultStageIcon(slide.stage);
   const speechFallback = slide.speechText || slide.body || slide.title;
-  const isTeacherIntroHeader = slide.stage === "teacher_intro" || slide.stage === "intro";
-  const rawTeacherPhoto = slide.teacherPhotoUrl?.trim();
-  const resolvedTeacherPhoto =
-    !rawTeacherPhoto || rawTeacherPhoto === "/allicon/people_icons/teacher.webp"
-      ? DEFAULT_TEACHER_PHOTO
-      : rawTeacherPhoto;
-  const resolvedTeacherBio = normalizeTeacherBio(
-    slide.teacherBio || (slide.stage === "intro" ? slide.body : undefined),
-    teacherName,
-    teacherTitle,
-    schoolName,
-  );
-  const fallbackTeacherPortrait = getIconImagePath("/allicon/people_icons/teacher.webp");
+  const isTeacherIntro = slide.stage === "teacher_intro" || slide.stage === "intro";
+
+  // Dedicated Slide 2 ("পরিচিতি" — Left: Teacher Intro, Right: Lesson Intro)
+  if (isTeacherIntro && !hasCustomElements) {
+    return (
+      <TeacherLessonIntroSlide
+        slide={slide}
+        deck={deck}
+        serverContext={serverContext}
+        onPlayAudio={onPlayAudio}
+        audioPlaying={audioPlaying}
+      />
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col justify-between gap-2.5 overflow-hidden">
@@ -394,44 +1048,36 @@ function SlideBody({
             <div className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-[#F8FAFC] p-1 sm:flex">
               <IconImage
                 imagePath={stageIconPath}
-                alt={isTeacherIntroHeader ? "শিক্ষক ও পাঠ পরিচিতি" : slide.stageLabel}
+                alt={isTeacherIntro ? "শিক্ষক ও পাঠ পরিচিতি" : slide.stageLabel}
                 fallbackLabel={slide.emoji || slide.stageLabel}
                 className="h-full w-full object-contain"
               />
             </div>
           )}
-          {isTeacherIntroHeader ? (
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate font-display text-[clamp(1.2rem,2.1vw,1.7rem)] leading-tight font-bold text-[#0F172A]">
-                শিক্ষক ও পাঠ পরিচিতি
-              </h2>
-            </div>
-          ) : (
-            <div className="min-w-0 flex-1 space-y-0.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-[#FFFBEB] px-2.5 py-0.5 text-[clamp(0.72rem,0.92vw,0.84rem)] font-bold text-[#0F172A]">
-                  <span>{slide.emoji || "✨"}</span>
-                  <span>{slide.stageLabel}</span>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-[#FFFBEB] px-2.5 py-0.5 text-[clamp(0.72rem,0.92vw,0.84rem)] font-bold text-[#0F172A]">
+                <span>{slide.emoji || "✨"}</span>
+                <span>{slide.stageLabel}</span>
+              </span>
+              <span className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-[clamp(0.7rem,0.88vw,0.82rem)] font-bold text-[#0F172A] tabular-nums">
+                স্লাইড {displayLabel}
+              </span>
+              {maxAnimStep > 0 && (
+                <span className="rounded-lg border border-amber-300 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
+                  ধাপ {toBn(animStep)}/{toBn(maxAnimStep)}
                 </span>
-                <span className="rounded-lg border border-slate-200 bg-[#F8FAFC] px-2 py-0.5 text-[clamp(0.7rem,0.88vw,0.82rem)] font-bold text-[#0F172A] tabular-nums">
-                  স্লাইড {displayLabel}
-                </span>
-                {maxAnimStep > 0 && (
-                  <span className="rounded-lg border border-amber-300 bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-bold text-[#0F172A]">
-                    ধাপ {toBn(animStep)}/{toBn(maxAnimStep)}
-                  </span>
-                )}
-              </div>
-              <h2 className="truncate font-display text-[clamp(1.15rem,2vw,1.65rem)] leading-tight font-bold text-[#0F172A]">
-                {slide.title}
-              </h2>
-              {slide.subtitle && slide.stage !== "declaration" && (
-                <p className="truncate text-[clamp(0.78rem,1.02vw,0.94rem)] font-semibold text-slate-800">
-                  {slide.subtitle}
-                </p>
               )}
             </div>
-          )}
+            <h2 className="truncate font-display text-[clamp(1.15rem,2vw,1.65rem)] leading-tight font-bold text-[#0F172A]">
+              {slide.title}
+            </h2>
+            {slide.subtitle && slide.stage !== "declaration" && (
+              <p className="truncate text-[clamp(0.78rem,1.02vw,0.94rem)] font-semibold text-slate-800">
+                {slide.subtitle}
+              </p>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-1.5">
           {slide.audioUrl ? (
@@ -469,6 +1115,13 @@ function SlideBody({
             onPlayAudio={onPlayAudio}
           />
         </div>
+      ) : slide.stage === "warmup" ? (
+        <WarmupStagePanel
+          slide={slide}
+          deck={deck}
+          serverContext={serverContext}
+          onPatchSlide={onPatchSlide}
+        />
       ) : (
         <div
           className={`my-auto grid min-h-0 flex-1 items-center gap-3 overflow-hidden ${
@@ -505,256 +1158,11 @@ function SlideBody({
               </div>
             )}
 
-            {/* Combined Intro (Left: Teacher Intro, Right: Lesson Intro) */}
-            {slide.stage === "intro" && (
-              <div className="grid items-stretch gap-3 md:grid-cols-2">
-                {/* Left Column: Teacher Photo + Bio */}
-                <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-amber-300 bg-[#FFFBEB] p-4 text-center text-[#0F172A] shadow-sm">
-                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-amber-400 bg-white shadow-sm sm:h-28 sm:w-28">
-                    <img
-                      src={getIconImagePath(resolvedTeacherPhoto)}
-                      alt="শিক্ষক পরিচিতি"
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (
-                          target.src !== fallbackTeacherPortrait &&
-                          !target.dataset["fallbackUsed"]
-                        ) {
-                          target.dataset["fallbackUsed"] = "1";
-                          target.src = fallbackTeacherPortrait;
-                        }
-                      }}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <p className="rounded-xl border border-amber-200 bg-white/95 px-3 py-2 text-[clamp(0.85rem,1.15vw,1.02rem)] leading-snug font-bold text-[#0F172A]">
-                    {resolvedTeacherBio}
-                  </p>
-                </div>
-
-                {/* Right Column: Lesson Intro */}
-                <div className="flex flex-col justify-between gap-2.5 rounded-2xl border-2 border-sky-300 bg-[#EFF6FF] p-4 text-[#0F172A] shadow-sm">
-                  <div className="flex items-center gap-2.5 border-b border-sky-200 pb-2">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white p-1">
-                      <IconImage
-                        imagePath="/allicon/slidetitle_icons/icon-lesson-introduction.webp"
-                        alt="পাঠ পরিচিতি"
-                        fallbackLabel="📚"
-                        className="h-full w-full object-contain"
-                      />
-                    </div>
-                    <h3 className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                      📚 {chapName || DEFAULT_SLIDE2_CHAPTER}
-                    </h3>
-                  </div>
-
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {clsName && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-2.5 py-1.5">
-                        <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
-                          শ্রেণি
-                        </p>
-                        <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {clsName} শ্রেণি
-                        </p>
-                      </div>
-                    )}
-                    {subjName && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-2.5 py-1.5">
-                        <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
-                          বিষয়
-                        </p>
-                        <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {subjName}
-                        </p>
-                      </div>
-                    )}
-                    {perLabel && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-2.5 py-1.5">
-                        <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
-                          পিরিয়ড
-                        </p>
-                        <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {perLabel}
-                        </p>
-                      </div>
-                    )}
-                    {slide.textbookPage && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-2.5 py-1.5">
-                        <p className="text-[clamp(0.68rem,0.85vw,0.78rem)] font-semibold text-slate-700">
-                          পাঠ্যবই
-                        </p>
-                        <p className="font-display text-[clamp(0.88rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          📖 {slide.textbookPage}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-xl border border-sky-200 bg-white px-3 py-2">
-                    <p className="text-[11px] font-bold text-slate-700">আজকের পাঠ শিরোনাম</p>
-                    <p className="font-display text-[clamp(0.92rem,1.2vw,1.08rem)] font-bold text-[#0F172A]">
-                      {slide.lessonSummary || slide.subtitle || DEFAULT_SLIDE2_SUBTITLE}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Slide 2: Teacher Intro (Special 2-Column Layout Rule) */}
-            {slide.stage === "teacher_intro" && (
-              <div className="grid items-stretch gap-3 md:grid-cols-2">
-                {/* Left Section: Rounded Teacher Photo + Teacher Info Below */}
-                <motion.div
-                  initial={{ opacity: 0, x: -24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.4 }}
-                  className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border-2 border-amber-300 bg-[#FFFBEB] p-4 text-center text-[#0F172A] shadow-sm"
-                >
-                  <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-amber-400 bg-white shadow-sm sm:h-28 sm:w-28">
-                    <img
-                      src={getIconImagePath(resolvedTeacherPhoto)}
-                      alt={teacherName || "শিক্ষক পরিচিতি"}
-                      onError={(e) => {
-                        const target = e.currentTarget;
-                        if (
-                          target.src !== fallbackTeacherPortrait &&
-                          !target.dataset["fallbackUsed"]
-                        ) {
-                          target.dataset["fallbackUsed"] = "1";
-                          target.src = fallbackTeacherPortrait;
-                        }
-                      }}
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="rounded-xl border border-amber-200 bg-white/95 px-3 py-2 text-[clamp(0.85rem,1.15vw,1.02rem)] leading-snug font-bold text-[#0F172A]">
-                      {resolvedTeacherBio}
-                    </p>
-                    {slide.body &&
-                      slide.body !== slide.teacherBio &&
-                      !/md\.?\s*mostafa\s*kamal/i.test(slide.body) && (
-                        <p className="text-[clamp(0.82rem,1.05vw,0.95rem)] font-semibold text-slate-800">
-                          {slide.body}
-                        </p>
-                      )}
-                  </div>
-                </motion.div>
-
-                {/* Right Section: Lesson / Chapter Info Right Beside Teacher */}
-                <motion.div
-                  initial={{ opacity: 0, x: 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  transition={{ duration: 0.4, delay: 0.1 }}
-                  className="flex flex-col justify-between gap-2.5 rounded-2xl border-2 border-sky-300 bg-[#EFF6FF] p-4 text-[#0F172A] shadow-sm"
-                >
-                  <div className="flex items-center gap-2.5 border-b border-sky-200 pb-2">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sky-200 bg-white p-1">
-                      <IconImage
-                        imagePath="/allicon/slidetitle_icons/icon-lesson-introduction.webp"
-                        alt="পাঠ পরিচিতি"
-                        fallbackLabel="📚"
-                        className="h-full w-full object-contain"
-                      />
-                    </div>
-                    <h3 className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                      📚 {chapName || DEFAULT_SLIDE2_CHAPTER}
-                    </h3>
-                  </div>
-
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {clsName && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-3 py-1.5">
-                        <p className="text-[11px] font-semibold text-slate-700">শ্রেণি</p>
-                        <p className="font-display text-[clamp(0.9rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {clsName} শ্রেণি
-                        </p>
-                      </div>
-                    )}
-                    {subjName && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-3 py-1.5">
-                        <p className="text-[11px] font-semibold text-slate-700">বিষয়</p>
-                        <p className="font-display text-[clamp(0.9rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {subjName}
-                        </p>
-                      </div>
-                    )}
-                    {perLabel && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-3 py-1.5">
-                        <p className="text-[11px] font-semibold text-slate-700">পিরিয়ড</p>
-                        <p className="font-display text-[clamp(0.9rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          {perLabel}
-                        </p>
-                      </div>
-                    )}
-                    {slide.textbookPage && (
-                      <div className="rounded-xl border border-sky-200 bg-white px-3 py-1.5">
-                        <p className="text-[11px] font-semibold text-slate-700">পাঠ্যবই</p>
-                        <p className="font-display text-[clamp(0.9rem,1.15vw,1.05rem)] font-bold text-[#0F172A]">
-                          📖 {slide.textbookPage}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="rounded-xl border border-sky-200 bg-white px-3 py-2">
-                    <p className="text-[11px] font-bold text-slate-700">আজকের পাঠ শিরোনাম</p>
-                    <p className="font-display text-[clamp(0.92rem,1.2vw,1.08rem)] font-bold text-[#0F172A]">
-                      {slide.lessonSummary || slide.subtitle || DEFAULT_SLIDE2_SUBTITLE}
-                    </p>
-                  </div>
-                </motion.div>
-              </div>
-            )}
-
-            {/* Lesson Intro */}
+            {/* Legacy Lesson Intro fallback (folded automatically on validation) */}
             {slide.stage === "lesson_intro" && (
-              <div className="space-y-2.5">
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {clsName && (
-                    <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
-                      <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
-                        শ্রেণি
-                      </p>
-                      <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                        {clsName} শ্রেণি
-                      </p>
-                    </div>
-                  )}
-                  {subjName && (
-                    <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
-                      <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
-                        বিষয়
-                      </p>
-                      <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                        {subjName}
-                      </p>
-                    </div>
-                  )}
-                  {chapName && (
-                    <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
-                      <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
-                        অধ্যায় / পাঠ
-                      </p>
-                      <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                        {chapName}
-                      </p>
-                    </div>
-                  )}
-                  {perLabel && (
-                    <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[#0F172A] shadow-sm">
-                      <p className="text-[clamp(0.75rem,0.95vw,0.88rem)] font-semibold text-slate-700">
-                        পিরিয়ড
-                      </p>
-                      <p className="font-display text-[clamp(1.05rem,1.5vw,1.35rem)] font-bold text-[#0F172A]">
-                        {perLabel}
-                      </p>
-                    </div>
-                  )}
-                </div>
+              <div className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-4 text-[#0F172A] shadow-sm">
                 {slide.body && (
-                  <p className="rounded-2xl border-2 border-slate-200/95 bg-white/96 p-3 text-[clamp(0.95rem,1.3vw,1.15rem)] font-bold text-[#0F172A] shadow-sm">
+                  <p className="text-[clamp(0.95rem,1.3vw,1.15rem)] font-bold text-[#0F172A]">
                     {slide.body}
                   </p>
                 )}
@@ -1146,14 +1554,19 @@ function getSlideTransitionProps(type?: SlideTransitionType) {
 export function SlideDeckPlayer({
   deck,
   compact = false,
+  serverContext,
+  onUpdateDeck,
   onExit,
   onOverflowWarning,
 }: {
   deck: LessonSlideDeck;
   compact?: boolean | undefined;
+  serverContext?: SlideServerContext | undefined;
+  onUpdateDeck?: ((nextDeck: LessonSlideDeck) => void) | undefined;
   onExit?: (() => void) | undefined;
   onOverflowWarning?: ((overflows: boolean) => void) | undefined;
 }) {
+  const [liveDeck, setLiveDeck] = useState<LessonSlideDeck>(deck);
   const [index, setIndex] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [hideControls, setHideControls] = useState(false);
@@ -1167,11 +1580,29 @@ export function SlideDeckPlayer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const slides = deck.slides;
+  useEffect(() => {
+    setLiveDeck(deck);
+  }, [deck]);
+
+  const slides = liveDeck.slides;
   const total = slides.length;
   const safeIndex = Math.min(index, Math.max(0, total - 1));
   const current = slides[safeIndex];
   const displayLabels = useMemo(() => computeSlideDisplayLabels(slides), [slides]);
+
+  const patchSlideAt = useCallback(
+    (slideIndex: number, patch: Partial<SlideItem>) => {
+      setLiveDeck((prev) => {
+        const nextSlides = prev.slides.map((sl, i) =>
+          i === slideIndex ? { ...sl, ...patch } : sl,
+        );
+        const nextDeck = { ...prev, slides: nextSlides };
+        onUpdateDeck?.(nextDeck);
+        return nextDeck;
+      });
+    },
+    [onUpdateDeck],
+  );
 
   const maxAnimStep = useMemo(() => {
     if (!current?.elements?.length) return 0;
@@ -1221,7 +1652,7 @@ export function SlideDeckPlayer({
 
   useEffect(() => {
     setIndex(0);
-  }, [deck]);
+  }, [deck.title, deck.periodLabel]);
 
   useEffect(() => {
     setAnimStep(0);
@@ -1382,11 +1813,11 @@ export function SlideDeckPlayer({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p className="text-xs font-bold text-muted-foreground">
-              ধাপ {toBn(currentStep)} / ১৬ · স্লাইড {currentDisplayLabel} / {toBn(total)} · ১৬:৯
-              ওয়াইডস্ক্রিন
+              ধাপ {toBn(currentStep)} / {toBn(SLIDE_STAGES_16.length)} · স্লাইড {currentDisplayLabel}{" "}
+              / {toBn(total)} · ১৬:৯ ওয়াইডস্ক্রিন
             </p>
             {!compact && (
-              <h1 className="font-display text-lg font-extrabold sm:text-xl">{deck.title}</h1>
+              <h1 className="font-display text-lg font-extrabold sm:text-xl">{liveDeck.title}</h1>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -1496,7 +1927,8 @@ export function SlideDeckPlayer({
             >
               <SlideBody
                 slide={current}
-                deck={deck}
+                deck={liveDeck}
+                serverContext={serverContext}
                 displayLabel={currentDisplayLabel}
                 animStep={animStep}
                 maxAnimStep={maxAnimStep}
@@ -1506,6 +1938,7 @@ export function SlideDeckPlayer({
                 onTriggerClick={handleTriggerClick}
                 onPlayAudio={playAudio}
                 audioPlaying={audioPlaying}
+                onPatchSlide={(patch) => patchSlideAt(safeIndex, patch)}
               />
             </motion.div>
           </AnimatePresence>

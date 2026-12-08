@@ -48,6 +48,10 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/api/slides/ai-generate") {
+        const { handleSlideAiGenerateApi } = await import("./lib/gemini-slides.server");
+        return await handleSlideAiGenerateApi(request);
+      }
       if (url.pathname.startsWith("/api/slides/") || url.pathname.startsWith("/uploads/lessons/")) {
         const { handleSlideAssetApi } = await import("./lib/github-assets.server");
         const apiResponse = await handleSlideAssetApi(request);

@@ -18,8 +18,8 @@ import {
   validateSlideDeck,
 } from "./slide-schema";
 
-describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
-  it("creates a valid v2 pedagogical deck covering all 16 mandatory stages", () => {
+describe("slide-schema v2 (15 pedagogical stages) & v1 compatibility", () => {
+  it("creates a valid v2 pedagogical deck covering all 15 mandatory stages", () => {
     const deck = createSampleDeck({
       className: "প্রথম",
       subjectName: "আমার বাংলা বই",
@@ -32,21 +32,22 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
 
     expect(deck.version).toBe(2);
     expect(deck.presentationSettings?.aspectRatio).toBe("16:9");
-    expect(deck.slides).toHaveLength(16);
+    expect(deck.slides).toHaveLength(15);
     expect(deck.slides[0]?.stage).toBe("greeting");
     expect(deck.slides[1]?.stage).toBe("teacher_intro");
     expect(deck.slides[1]?.title).toBe("শিক্ষক ও পাঠ পরিচিতি");
-    expect(deck.slides[1]?.subtitle).toBe(DEFAULT_SLIDE2_SUBTITLE);
+    expect(deck.slides[1]?.subtitle).toBe("ক বর্ণ চেনা, উচ্চারণ, পড়া ও লেখা");
     expect(deck.slides[1]?.teacherPhotoUrl).toBe("/allicon/my-picture.png");
     expect(deck.slides[1]?.teacherPhotoUrl).toBe(DEFAULT_TEACHER_PHOTO);
     expect(deck.slides[1]?.teacherName).toBe("রহিমা খাতুন");
     expect(deck.slides[1]?.className).toBe("প্রথম");
     expect(deck.slides[1]?.teacherBio).toBeTruthy();
-    expect(deck.slides[2]?.stage).toBe("lesson_intro");
-    expect(deck.slides[15]?.slideNumber).toBe(16);
-    expect(deck.slides[15]?.stage).toBe("thank_you");
+    expect(deck.slides[2]?.stage).toBe("outcomes");
+    expect(deck.slides[14]?.slideNumber).toBe(15);
+    expect(deck.slides[14]?.stage).toBe("thank_you");
 
     const defaultDeck = createSampleDeck();
+    expect(defaultDeck.slides[1]?.subtitle).toBe(DEFAULT_SLIDE2_SUBTITLE);
     expect(defaultDeck.slides[1]?.teacherBio).toBe(
       "মোঃ মোস্তফা কামাল (সহকারী শিক্ষক, শিকড়ী সরকারি প্রাথমিক বিদ্যালয়, সাতক্ষীরা | আইসিটি অ্যাম্বাসেডর, সাতক্ষীরা সদর)",
     );
@@ -64,8 +65,8 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     const res = validateSlideDeck(JSON.stringify(deck));
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(res.deck.slides).toHaveLength(16);
-      expect(res.deck.slides[8]?.traceTarget).toBe("ক");
+      expect(res.deck.slides).toHaveLength(15);
+      expect(res.deck.slides[7]?.traceTarget).toBe("ক");
       const cov = validateDeckStages(res.deck);
       expect(cov.missingStages).toHaveLength(0);
       expect(cov.missingMandatory).toHaveLength(0);
@@ -186,7 +187,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     expect(deck.slides[0]?.background?.src).toBe("/allicon/slide_background.png");
     expect(deck.slides[0]?.background?.overlayOpacity).toBe(0);
     expect(deck.slides[1]?.background?.src).toBe("/allicon/slide_background.png");
-    expect(deck.slides[15]?.background?.src).toBe("/allicon/slide_background.png");
+    expect(deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
 
     expect(getDefaultStageBackground("teacher_intro", "প্রাথমিক গণিত").src).toBe(
       "/allicon/slide_background.png",
@@ -214,11 +215,100 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     const revalidated = validateSlideDeck(JSON.stringify(legacyDeck));
     expect(revalidated.ok).toBe(true);
     if (revalidated.ok) {
-      expect(revalidated.deck.slides[3]?.stageIcon).toBe(
+      expect(revalidated.deck.slides[2]?.stageIcon).toBe(
         "/allicon/slidetitle_icons/icon-learning_outcome.webp",
       );
-      expect(revalidated.deck.slides[15]?.background?.src).toBe("/allicon/slide_background.png");
-      expect(revalidated.deck.slides[15]?.background?.overlayOpacity).toBe(0);
+      expect(revalidated.deck.slides[14]?.background?.src).toBe("/allicon/slide_background.png");
+      expect(revalidated.deck.slides[14]?.background?.overlayOpacity).toBe(0);
+    }
+  });
+
+  it("folds legacy Slide 3 lesson_intro metadata onto Slide 2 and accepts direct video URLs", () => {
+    const base = createSampleDeck();
+    const legacy16 = {
+      ...base,
+      slides: [
+        base.slides[0]!,
+        {
+          ...base.slides[1]!,
+          className: undefined,
+          subjectName: undefined,
+          chapterName: undefined,
+          periodLabel: undefined,
+          textbookPage: undefined,
+          lessonSummary: undefined,
+        },
+        {
+          slideNumber: 3,
+          stepNumber: 3,
+          stage: "lesson_intro",
+          stageLabel: "পাঠ পরিচিতি",
+          title: "পাঠ পরিচিতি",
+          className: "তৃতীয়",
+          subjectName: "আমার বাংলা বই",
+          chapterName: "পাঠ ৫: ভাষা শহিদদের কথা",
+          periodLabel: "পিরিয়ড ২",
+          textbookPage: "১৮ পৃষ্ঠা",
+          body: "ভাষা আন্দোলনের গল্প বলব।",
+        },
+        ...base.slides.slice(2).map((s) =>
+          s.stage === "warmup"
+            ? {
+                ...s,
+                videoSearchHint: "ভাষা দিবস ছড়া শিশুতোষ ভিডিও",
+                media: {
+                  images: [],
+                  video: {
+                    provider: "direct",
+                    videoId: "direct",
+                    embedUrl: "https://cdn.example.com/warmup.mp4",
+                    title: "পাঠের প্রস্তুতি ভিডিও",
+                  },
+                },
+              }
+            : s,
+        ),
+      ],
+    };
+
+    const res = validateSlideDeck(JSON.stringify(legacy16));
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.deck.slides).toHaveLength(15);
+    expect(res.deck.slides.some((s) => s.stage === "lesson_intro")).toBe(false);
+    expect(res.deck.slides[1]?.stage).toBe("teacher_intro");
+    expect(res.deck.slides[1]?.className).toBe("তৃতীয়");
+    expect(res.deck.slides[1]?.chapterName).toBe("পাঠ ৫: ভাষা শহিদদের কথা");
+    expect(res.deck.slides[1]?.textbookPage).toBe("১৮ পৃষ্ঠা");
+    expect(res.deck.slides[1]?.lessonSummary).toBe("ভাষা আন্দোলনের গল্প বলব।");
+    expect(res.deck.slides[14]?.slideNumber).toBe(15);
+
+    const warmup = res.deck.slides.find((s) => s.stage === "warmup");
+    expect(warmup?.videoSearchHint).toBe("ভাষা দিবস ছড়া শিশুতোষ ভিডিও");
+    expect(warmup?.media?.video?.provider).toBe("direct");
+    expect(warmup?.media?.video?.embedUrl).toBe("https://cdn.example.com/warmup.mp4");
+
+    const unsafeVideo = validateSlideDeck(
+      JSON.stringify({
+        ...base,
+        slides: [
+          {
+            ...base.slides[3]!,
+            media: {
+              images: [],
+              video: {
+                provider: "direct",
+                videoId: "direct",
+                embedUrl: "javascript:alert(1)",
+              },
+            },
+          },
+        ],
+      }),
+    );
+    expect(unsafeVideo.ok).toBe(true);
+    if (unsafeVideo.ok) {
+      expect(unsafeVideo.deck.slides[0]?.media?.video).toBeNull();
     }
   });
 
@@ -252,7 +342,7 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
           textbookPage: "১৫ পৃষ্ঠা",
           body: "দুই অঙ্কের যোগ শিখব।",
         },
-        ...base.slides.slice(3),
+        ...base.slides.slice(2),
       ],
     };
 
@@ -336,30 +426,30 @@ describe("slide-schema v2 (16 pedagogical stages) & v1 compatibility", () => {
     }
   });
 
-  it("expands Slide 9 dynamically into 9.1, 9.2 sub-slides and validates animations/triggers", () => {
+  it("expands Slide 8 dynamically into 8.1, 8.2 sub-slides and validates animations/triggers", () => {
     const base = createSampleDeck();
-    expect(computeSlideDisplayLabels(base.slides)).toHaveLength(16);
-    expect(computeSlideDisplayLabels(base.slides)[8]).toBe("৯");
+    expect(computeSlideDisplayLabels(base.slides)).toHaveLength(15);
+    expect(computeSlideDisplayLabels(base.slides)[7]).toBe("৮");
 
     const { deck: expanded, insertedIndex } = insertPracticeSubSlide(base, {
       elements: EXAMPLE_ANIMATED_SLIDE_ELEMENTS,
-      audioUrl: "/audio/practice_9_2.mp3",
+      audioUrl: "/audio/practice_8_2.mp3",
       autoPlayAudio: true,
     });
-    expect(insertedIndex).toBe(9);
-    expect(expanded.slides).toHaveLength(17);
+    expect(insertedIndex).toBe(8);
+    expect(expanded.slides).toHaveLength(16);
 
     const labels = computeSlideDisplayLabels(expanded.slides);
-    expect(labels[8]).toBe("৯.১");
-    expect(labels[9]).toBe("৯.২");
-    expect(labels[10]).toBe("১০");
-    expect(labels[16]).toBe("১৬");
+    expect(labels[7]).toBe("৮.১");
+    expect(labels[8]).toBe("৮.২");
+    expect(labels[9]).toBe("৯");
+    expect(labels[15]).toBe("১৫");
 
     const res = validateSlideDeck(JSON.stringify(expanded));
     expect(res.ok).toBe(true);
     if (res.ok) {
-      const practice2 = res.deck.slides[9];
-      expect(practice2?.audioUrl).toBe("/audio/practice_9_2.mp3");
+      const practice2 = res.deck.slides[8];
+      expect(practice2?.audioUrl).toBe("/audio/practice_8_2.mp3");
       expect(practice2?.autoPlayAudio).toBe(true);
       expect(practice2?.elements).toHaveLength(3);
       expect(practice2?.elements?.[1]?.trigger?.targetElementIds).toEqual(["el_answer_card"]);

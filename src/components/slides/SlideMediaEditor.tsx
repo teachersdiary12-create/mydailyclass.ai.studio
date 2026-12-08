@@ -691,7 +691,13 @@ export function YouTubeEmbedEditor({ video, onChange }: YouTubeEmbedEditorProps)
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setRawInput(video ? `https://www.youtube.com/watch?v=${video.videoId}` : "");
+    setRawInput(
+      video
+        ? video.provider === "direct"
+          ? video.embedUrl
+          : `https://www.youtube.com/watch?v=${video.videoId}`
+        : "",
+    );
     setVideoTitle(video?.title ?? "");
     setAspectRatio(video?.aspectRatio ?? "16:9");
     setPosition(video?.position ?? "center");
@@ -699,20 +705,43 @@ export function YouTubeEmbedEditor({ video, onChange }: YouTubeEmbedEditorProps)
   }, [video]);
 
   const applyVideo = () => {
-    const parsed = extractYouTubeVideoId(rawInput);
-    if (!parsed.ok) {
-      setError(parsed.error);
+    const trimmed = rawInput.trim();
+    if (!trimmed) {
+      setError("অনুগ্রহ করে YouTube বা সরাসরি ভিডিওর (.mp4) লিংক দিন।");
       return;
     }
-    setError(null);
-    onChange({
-      provider: "youtube",
-      videoId: parsed.videoId,
-      embedUrl: parsed.embedUrl,
-      title: videoTitle.trim() || "পাঠের সহায়ক ভিডিও",
-      aspectRatio,
-      position,
-    });
+
+    const parsed = extractYouTubeVideoId(trimmed);
+    if (parsed.ok) {
+      setError(null);
+      onChange({
+        provider: "youtube",
+        videoId: parsed.videoId,
+        embedUrl: parsed.embedUrl,
+        title: videoTitle.trim() || "পাঠের সহায়ক ভিডিও",
+        aspectRatio,
+        position,
+      });
+      return;
+    }
+
+    if (
+      inputMode === "url" &&
+      (/^https?:\/\/\S+/i.test(trimmed) || trimmed.startsWith("/uploads/"))
+    ) {
+      setError(null);
+      onChange({
+        provider: "direct",
+        videoId: "direct",
+        embedUrl: trimmed,
+        title: videoTitle.trim() || "পাঠের সহায়ক ভিডিও",
+        aspectRatio,
+        position,
+      });
+      return;
+    }
+
+    setError(parsed.error);
   };
 
   return (
