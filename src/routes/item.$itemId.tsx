@@ -13,7 +13,9 @@ export const Route = createFileRoute("/item/$itemId")({
     return { item };
   },
   head: ({ loaderData }) => {
-    const t = loaderData ? `কাজ ${loaderData.item.id}: ${loaderData.item.title} — পরিবেশ বন্ধু` : "কাজ — পরিবেশ বন্ধু";
+    const t = loaderData
+      ? `কাজ ${loaderData.item.id}: ${loaderData.item.title} — পরিবেশ বন্ধু`
+      : "কাজ — পরিবেশ বন্ধু";
     const d = loaderData?.item.instruction ?? "প্রথম শ্রেণির মূল্যায়ন খেলা";
     return {
       meta: [
@@ -57,10 +59,20 @@ function ItemPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-6">
       <div className="flex items-center gap-3">
-        <Link to="/play" aria-label="ফিরে যাও" className="tile flex h-12 w-12 items-center justify-center"><ArrowLeft /></Link>
+        <Link
+          to="/play"
+          aria-label="ফিরে যাও"
+          className="tile flex h-12 w-12 items-center justify-center"
+        >
+          <ArrowLeft />
+        </Link>
         <div className="flex-1">
-          <p className="text-sm font-semibold text-muted-foreground">কাজ {toBn(item.id)} · {toBn(item.marks)} নম্বর</p>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold sm:text-3xl">{item.emoji} {item.title}</h1>
+          <p className="text-sm font-semibold text-muted-foreground">
+            কাজ {toBn(item.id)} · {toBn(item.marks)} নম্বর
+          </p>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold sm:text-3xl">
+            {item.emoji} {item.title}
+          </h1>
         </div>
         <Speak text={item.title} />
       </div>
@@ -70,7 +82,9 @@ function ItemPage() {
       ) : result ? (
         <div className="card-play animate-pop space-y-5 p-8 text-center">
           <div className="text-7xl">{good ? "🎉" : "🌱"}</div>
-          <h2 className="flex items-center justify-center gap-3 text-3xl font-extrabold">{msg} <Speak text={msg} /></h2>
+          <h2 className="flex items-center justify-center gap-3 text-3xl font-extrabold">
+            {msg} <Speak text={msg} />
+          </h2>
           <Stars n={starsFor(result)} size={44} />
           {result.pending ? (
             <p className="text-lg text-muted-foreground">
@@ -84,11 +98,16 @@ function ItemPage() {
           )}
           {item.kind === "draw" || item.kind === "poster" ? (
             (result.response as { svg?: string })?.svg ? (
-              <div className="mx-auto max-w-md overflow-hidden rounded-2xl border-4 border-border bg-card" dangerouslySetInnerHTML={{ __html: (result.response as { svg: string }).svg }} />
+              <div
+                className="mx-auto max-w-md overflow-hidden rounded-2xl border-4 border-border bg-card"
+                dangerouslySetInnerHTML={{ __html: (result.response as { svg: string }).svg }}
+              />
             ) : null
           ) : null}
           <div className="flex flex-wrap justify-center gap-3">
-            <Link to="/play"><PlayButton variant="ghost">সব কাজ</PlayButton></Link>
+            <Link to="/play">
+              <PlayButton variant="ghost">সব কাজ</PlayButton>
+            </Link>
             {next && (
               <Link to="/item/$itemId" params={{ itemId: String(next.id) }}>
                 <PlayButton>পরের কাজ ▶</PlayButton>

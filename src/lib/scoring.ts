@@ -1,5 +1,6 @@
 // Pure scoring rules for the Class 1 "আমাদের পরিবেশ" assessment.
-export const clamp = (v: number, max: number) => Math.max(0, Math.min(max, Math.round(v * 1000) / 1000));
+export const clamp = (v: number, max: number) =>
+  Math.max(0, Math.min(max, Math.round(v * 1000) / 1000));
 
 /** Item 1: each correct classification = 0.5 (max 5). */
 export function scoreSort(placed: Record<string, string>, answer: Record<string, string>) {
@@ -43,10 +44,14 @@ export function scoreBins(placed: Record<string, string>, answer: Record<string,
 
 /** Flowchart: count chosen steps that are correct and in the right relative order; ≥min → full marks, else proportional (suggestion for teacher). */
 export function scoreFlow(chosen: string[], correct: string[], min: number, max = 5) {
-  let idx = -1, n = 0;
+  let idx = -1,
+    n = 0;
   for (const c of chosen) {
     const i = correct.indexOf(c);
-    if (i > idx) { n++; idx = i; }
+    if (i > idx) {
+      n++;
+      idx = i;
+    }
   }
   return n >= min ? max : clamp(Math.round((n / min) * max * 2) / 2, max);
 }

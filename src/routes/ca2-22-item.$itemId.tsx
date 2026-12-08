@@ -18,7 +18,9 @@ export const Route = createFileRoute("/ca2-22-item/$itemId")({
     return { item };
   },
   head: ({ loaderData }) => {
-    const t = loaderData ? `কাজ ${toBn(loaderData.item.id - 2200)}: ${loaderData.item.title} — জরুরি পরিস্থিতিতে করণীয়` : "কাজ — জরুরি পরিস্থিতিতে করণীয়";
+    const t = loaderData
+      ? `কাজ ${toBn(loaderData.item.id - 2200)}: ${loaderData.item.title} — জরুরি পরিস্থিতিতে করণীয়`
+      : "কাজ — জরুরি পরিস্থিতিতে করণীয়";
     const d = loaderData?.item.instruction ?? "দ্বিতীয় শ্রেণির মূল্যায়ন খেলা";
     return {
       meta: [
@@ -63,10 +65,20 @@ function ItemPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-5 px-4 py-6">
       <div className="flex items-center gap-3">
-        <Link to="/ca2-22" aria-label="ফিরে যাও" className="tile flex h-12 w-12 items-center justify-center"><ArrowLeft /></Link>
+        <Link
+          to="/ca2-22"
+          aria-label="ফিরে যাও"
+          className="tile flex h-12 w-12 items-center justify-center"
+        >
+          <ArrowLeft />
+        </Link>
         <div className="flex-1">
-          <p className="text-sm font-semibold text-muted-foreground">কাজ {toBn(item.id - 2200)} · {toBn(item.marks)} নম্বর</p>
-          <h1 className="flex items-center gap-2 text-2xl font-extrabold sm:text-3xl">{item.emoji} {item.title}</h1>
+          <p className="text-sm font-semibold text-muted-foreground">
+            কাজ {toBn(item.id - 2200)} · {toBn(item.marks)} নম্বর
+          </p>
+          <h1 className="flex items-center gap-2 text-2xl font-extrabold sm:text-3xl">
+            {item.emoji} {item.title}
+          </h1>
         </div>
         <Speak text={item.title} />
       </div>
@@ -76,23 +88,43 @@ function ItemPage() {
       ) : result ? (
         <div className="card-play animate-pop space-y-5 p-8 text-center">
           <div className="text-7xl">{good ? "🎉" : "🌱"}</div>
-          <h2 className="flex items-center justify-center gap-3 text-3xl font-extrabold">{msg} <Speak text={msg} /></h2>
+          <h2 className="flex items-center justify-center gap-3 text-3xl font-extrabold">
+            {msg} <Speak text={msg} />
+          </h2>
           <Stars n={starsFor(result)} size={44} />
           {result.pending ? (
-            <p className="text-lg text-muted-foreground">তোমার কাজ জমা হয়েছে। শিক্ষক দেখে নম্বর দেবেন।</p>
+            <p className="text-lg text-muted-foreground">
+              তোমার কাজ জমা হয়েছে। শিক্ষক দেখে নম্বর দেবেন।
+            </p>
           ) : (
-            <p className="font-display text-2xl font-bold">নম্বর: {toBn(result.score ?? 0)} / {toBn(result.max)}</p>
+            <p className="font-display text-2xl font-bold">
+              নম্বর: {toBn(result.score ?? 0)} / {toBn(result.max)}
+            </p>
           )}
-          {lines && <ul className="mx-auto max-w-md space-y-1 text-left">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>}
+          {lines && (
+            <ul className="mx-auto max-w-md space-y-1 text-left">
+              {lines.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ul>
+          )}
           <div className="flex flex-wrap justify-center gap-3">
-            <Link to="/ca2-22"><PlayButton variant="ghost">সব কাজ</PlayButton></Link>
-            {next && <Link to="/ca2-22-item/$itemId" params={{ itemId: String(next.id) }}><PlayButton>পরের কাজ ▶</PlayButton></Link>}
+            <Link to="/ca2-22">
+              <PlayButton variant="ghost">সব কাজ</PlayButton>
+            </Link>
+            {next && (
+              <Link to="/ca2-22-item/$itemId" params={{ itemId: String(next.id) }}>
+                <PlayButton>পরের কাজ ▶</PlayButton>
+              </Link>
+            )}
           </div>
         </div>
       ) : (
         <>
           <Guide text={item.instruction} />
-          <p className="text-center text-sm text-muted-foreground">একবার জমা দিলে আর বদলানো যাবে না।</p>
+          <p className="text-center text-sm text-muted-foreground">
+            একবার জমা দিলে আর বদলানো যাবে না।
+          </p>
           <div key={item.id}>{game}</div>
         </>
       )}

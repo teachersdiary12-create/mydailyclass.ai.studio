@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { scoreSort, scoreMatch, scoreFill, scoreSentences, scoreExplore, scoreChoices } from "./scoring";
+import {
+  scoreSort,
+  scoreMatch,
+  scoreFill,
+  scoreSentences,
+  scoreExplore,
+  scoreChoices,
+} from "./scoring";
 
 describe("scoring", () => {
   it("item 1: 0.5 per correct classification", () => {

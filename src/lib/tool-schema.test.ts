@@ -2,11 +2,25 @@ import { describe, it, expect } from "vitest";
 import { validateTool, toolItemId } from "./tool-schema";
 describe("validateTool", () => {
   it("accepts a valid mcq tool", () => {
-    const r = validateTool(JSON.stringify({ title: "T", items: [{ kind: "mcq", title: "x", data: { qs: [{ q: "?", options: [["৯৯৯", "☎️"], ["১"]], answer: "৯৯৯" }] } }] }));
+    const r = validateTool(
+      JSON.stringify({
+        title: "T",
+        items: [
+          {
+            kind: "mcq",
+            title: "x",
+            data: { qs: [{ q: "?", options: [["৯৯৯", "☎️"], ["১"]], answer: "৯৯৯" }] },
+          },
+        ],
+      }),
+    );
     expect(r.ok).toBe(true);
   });
   it("rejects answer not in options", () => {
-    const r = validateTool({ title: "T", items: [{ kind: "mcq", title: "x", data: { qs: [{ q: "?", options: ["a"], answer: "b" }] } }] });
+    const r = validateTool({
+      title: "T",
+      items: [{ kind: "mcq", title: "x", data: { qs: [{ q: "?", options: ["a"], answer: "b" }] } }],
+    });
     expect(r.ok).toBe(false);
   });
   it("rejects broken JSON", () => expect(validateTool("{bad").ok).toBe(false));

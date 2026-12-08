@@ -33,7 +33,13 @@ export async function readProgress(): Promise<Progress> {
   const { data } = await supabase.from("results").select("*").eq("student_id", uid);
   const p: Progress = {};
   for (const r of data ?? []) {
-    p[r.item_id] = { score: r.score === null ? null : Number(r.score), max: Number(r.max), pending: r.pending, response: r.response, at: r.created_at };
+    p[r.item_id] = {
+      score: r.score === null ? null : Number(r.score),
+      max: Number(r.max),
+      pending: r.pending,
+      response: r.response,
+      at: r.created_at,
+    };
   }
   return p;
 }
@@ -43,7 +49,16 @@ export async function saveResult(id: number, r: Omit<ItemResult, "at">) {
   const uid = await currentUserId();
   if (uid) {
     // unique(student_id,item_id) prevents duplicate submissions
-    await supabase.from("results").insert({ student_id: uid, item_id: id, score, max: r.max, pending: r.pending, response: r.response as never });
+    await supabase
+      .from("results")
+      .insert({
+        student_id: uid,
+        item_id: id,
+        score,
+        max: r.max,
+        pending: r.pending,
+        response: r.response as never,
+      });
   } else {
     const p = readLocal();
     if (p[id]) return;
