@@ -150,6 +150,37 @@ const WARMUP_SCHEMA = {
   required: ["title", "body", "speechText", "visuals", "questions", "videoSearchHint"],
 };
 
+async function callGeminiWithRetry(
+  ai: GoogleGenAI,
+  params: Parameters<typeof ai.models.generateContent>[0],
+  maxRetries = 3,
+): Promise<Awaited<ReturnType<typeof ai.models.generateContent>>> {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await ai.models.generateContent(params);
+    } catch (err: unknown) {
+      attempt++;
+      const errObj = err as { status?: number; code?: number; message?: string };
+      const status = errObj?.status || errObj?.code || 0;
+      const msg = String(errObj?.message || "");
+      if (
+        (status === 503 ||
+          status === 429 ||
+          msg.includes("503") ||
+          msg.includes("429") ||
+          msg.includes("high demand") ||
+          msg.includes("UNAVAILABLE")) &&
+        attempt < maxRetries
+      ) {
+        await new Promise((res) => setTimeout(res, attempt * 2500));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
+
 export async function handleSlideAiGenerateApi(request: Request): Promise<Response> {
   if (request.method !== "POST") {
     return jsonResponse({ ok: false, error: "Method not allowed" }, 405);
@@ -191,7 +222,7 @@ ${contextText}
 6. "videoSearchHint": এই পাঠ ও শিখনফল অনুযায়ী YouTube-এ উপযুক্ত শিশু-বান্ধব শিক্ষামূলক ভিডিও খোঁজার একটি সার্চ বাক্য।
 7. "speechText": শিক্ষক ক্লাসে পড়ে শোনাবেন এমন ১-২ বাক্যের প্রাণবন্ত বাংলা বার্তা।`;
 
-      const response = await ai.models.generateContent({
+      const response = await callGeminiWithRetry(ai, {
         model: "gemini-4-hydrogen",
         contents: prompt,
         config: {
@@ -221,7 +252,7 @@ ${contextText}
 - অনুশীলনমূলক বা দলীয় কাজ হলে ২টি দল বা ২-৩টি কার্ড দেবে।
 - মূল্যায়ন হলে ১টি প্রশ্ন ও ৩টি অপশন দেবে (সঠিক উত্তর ১টিতে correct: true, বাকিগুলোতে correct: false)।`;
 
-      const response = await ai.models.generateContent({
+      const response = await callGeminiWithRetry(ai, {
         model: "gemini-4-hydrogen",
         contents: prompt,
         config: {
@@ -256,7 +287,7 @@ ${CORE_GENERATE_STAGES.map((st, idx) => `${idx + 1}. "${st}"`).join("\n")}
 - "evaluation" ধাপে ১টি evaluationPrompt ও ৩টি evaluationOptions (১টিতে correct: true) দাও।
 - "homework" ধাপে সংক্ষিপ্ত homework নির্দেশনা দাও।`;
 
-    const response = await ai.models.generateContent({
+    const response = await callGeminiWithRetry(ai, {
       model: "gemini-4-hydrogen",
       contents: prompt,
       config: {
