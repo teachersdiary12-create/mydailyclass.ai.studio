@@ -1403,13 +1403,37 @@ export function insertPracticeSubSlide(
 }
 
 export function sortSlidesByStageOrder(slides: SlideItem[]): SlideItem[] {
-  const sorted = [...slides].sort((a, b) => {
+  const thankYouSlides = slides.filter((s) => s.stage === "thank_you");
+  const otherSlides = slides.filter((s) => s.stage !== "thank_you");
+
+  const sorted = [...otherSlides].sort((a, b) => {
     const sa = getStagePreset(a.stage).stepNumber;
     const sb = getStagePreset(b.stage).stepNumber;
     if (sa !== sb) return sa - sb;
     return a.slideNumber - b.slideNumber;
   });
-  return renumberSlides(sorted);
+
+  const finalSlides = [
+    ...sorted,
+    ...(thankYouSlides.length > 0
+      ? thankYouSlides
+      : [
+          {
+            slideNumber: sorted.length + 1,
+            stepNumber: 15,
+            stage: "thank_you" as const,
+            stageLabel: "ধন্যবাদ ও সমাপ্তি",
+            emoji: "🙏",
+            title: "ধন্যবাদ ও আজকের পাঠ সমাপ্তি",
+            subtitle: "সবাইকে অনেক ভালোবাসা ও শুভেচ্ছা",
+            body: "আজকের ক্লাসে মনোযোগ ও আনন্দের সাথে অংশগ্রহণ করার জন্য তোমাদের সবাইকে অসংখ্য ধন্যবাদ! ভালো থেকো, সুস্থ থেকো।",
+            speechText:
+              "আজকের পাঠে অংশ নেওয়ার জন্য সবাইকে অনেক ধন্যবাদ! ভালো থেকো, দেখা হবে পরের ক্লাসে।",
+            media: { images: [], video: null },
+          },
+        ]),
+  ];
+  return renumberSlides(finalSlides);
 }
 
 /**
