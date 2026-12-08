@@ -1328,12 +1328,23 @@ export function renumberSlides(slides: SlideItem[]): SlideItem[] {
  * Computes Bengali display labels for slides, supporting dynamic Slide 9 expansion (৯.১, ৯.২, ...).
  */
 export function computeSlideDisplayLabels(slides: SlideItem[]): string[] {
+  const practiceTaskCount = slides.filter((s) => s.stage === "practice_task").length;
   const practiceCount = slides.filter((s) => s.stage === "practice").length;
   let mainNum = 0;
+  let taskBase: number | null = null;
+  let taskSubIdx = 0;
   let practiceBase: number | null = null;
   let practiceSubIdx = 0;
 
   return slides.map((s) => {
+    if (practiceTaskCount > 1 && s.stage === "practice_task") {
+      if (taskBase === null) {
+        mainNum += 1;
+        taskBase = mainNum;
+      }
+      taskSubIdx += 1;
+      return `${toBn(taskBase)}.${toBn(taskSubIdx)}`;
+    }
     if (practiceCount > 1 && s.stage === "practice") {
       if (practiceBase === null) {
         mainNum += 1;
@@ -2475,8 +2486,8 @@ export function buildRemainingSlidesAiPrompt(ctx: PeriodSyncContext): string {
 ৩. "outcomes" — এই পাঠের উপযোগী ৩–৪টি পরিমাপযোগ্য শিখনফল ("outcomes": ["শোনা: ...", "বলা: ...", "পড়া: ...", "লেখা: ..."])
 ৪. "warmup" — আবেগ সৃষ্টি / বাস্তব পর্যায় ("visuals": ৩টি কার্ড {emoji, label, caption}, "questions": ২–৩টি মৌখিক প্রশ্ন, "videoSearchHint": YouTube সার্চ বাক্য)
 ৬. "practice_question" — অনুশীলন — মূল প্রশ্ন ("questions": [...], "body": "...")
-৭. "practice_task" — অনুশীলন — হাতে-কলমে কাজ ("textbookPage": "${tb}", "words" বা "body", "questions")
-৮. "practice" — অনুশীলন (প্রয়োজনে একাধিক "practice" স্লাইড দিতে পারো — যেমন ৮.১, ৮.২ হিসেবে; "readingLines", "traceTarget", "strokeSteps" বা "elements" অ্যানিমেশন/ট্রিগারসহ)
+৭. "practice_task" — অনুশীলন — হাতে-কলমে কাজ (প্রয়োজনে একাধিক স্লাইড দিতে পারো যেমন ৭.১, ৭.২ হিসেবে; "textbookPage": "${tb}", "words" বা "body", "questions")
+৮. "practice" — অনুশীলন (প্রয়োজনে একাধিক স্লাইড দিতে পারো যেমন ৮.১, ৮.২ হিসেবে; "readingLines", "traceTarget", "strokeSteps" বা "elements" অ্যানিমেশন/ট্রিগারসহ)
 ৯. "individual_work" — একক কাজ ("questions", "body", প্রয়োজনে "traceTarget")
 ১০. "pair_work" — জোড়ায় কাজ ("visuals", "body")
 ১১. "group_work" — দলীয় কাজ ("groups": ২–৩টি দল {name, emoji, instruction}, প্রয়োজনে "targetChar" ও "gridChars")

@@ -1186,6 +1186,44 @@ function SlidesAdminPage() {
             </div>
           </div>
         )}
+
+        {/* Master Prompt Card for PPTX/PDF to Remaining Slides (6-14) */}
+        <div className="space-y-3 rounded-2xl border-2 border-primary/30 bg-primary/5 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="font-display text-base font-extrabold text-primary">
+                📌 জেনারেটিভ AI মাস্টার প্রম্পট (PPTX/PDF থেকে বাকি স্লাইড ৬–১৪ তৈরির জন্য)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                স্লাইড ১–৫ মেটাডাটা থেকে স্বয়ংক্রিয়ভাবে সিঙ্ক হয়। এই প্রম্পট কপি করে আপনার পিরিয়ডের
+                PPTX/PDF নোটসহ যেকোনো AI-কে দিলে কেবল স্লাইড ৬–১৪ (অনুশীলন, কাজ, একক/জোড়ায়/দলীয় কাজ,
+                মূল্যায়ন, বাড়ির কাজ) কোডিং করে দেবে।
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={copyRemainingSlidesPrompt}
+                className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-extrabold text-primary-foreground shadow-pop-primary"
+              >
+                <Copy className="h-4 w-4" /> 📋 মাস্টার প্রম্পট কপি করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPreparedPrompt((prev) => !prev)}
+                className="rounded-full border border-border bg-background px-3 py-2 text-xs font-bold text-foreground hover:border-primary"
+              >
+                {showPreparedPrompt ? "প্রম্পট লুকান ▲" : "👁️ প্রম্পট প্রিভিউ ▼"}
+              </button>
+            </div>
+          </div>
+
+          {showPreparedPrompt && (
+            <pre className="max-h-64 overflow-auto rounded-xl border border-border bg-background p-3.5 font-mono text-xs leading-relaxed whitespace-pre-wrap text-foreground">
+              {preparedRemainingPrompt}
+            </pre>
+          )}
+        </div>
       </section>
 
       {/* Step 2: 16-Stage Editor & JSON Input */}
