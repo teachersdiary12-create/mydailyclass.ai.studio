@@ -72,7 +72,7 @@ describe("slide-schema v2 (15 pedagogical stages) & v1 compatibility", () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.deck.slides).toHaveLength(15);
-      expect(res.deck.slides[7]?.traceTarget).toBe("ক");
+      expect(res.deck.slides[7]?.stage).toBe("practice");
       const cov = validateDeckStages(res.deck);
       expect(cov.missingStages).toHaveLength(0);
       expect(cov.missingMandatory).toHaveLength(0);
